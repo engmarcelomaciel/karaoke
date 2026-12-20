@@ -11,6 +11,8 @@ Não precisa instalar nada além do próprio programa.
 
 ---
 
+📄 **[Catálogo completo em PDF](https://github.com/engmarcelomaciel/karaoke/raw/main/docs/Catalogo-Karaoke.pdf)**: todas as músicas por artista, com o código. É atualizado sozinho quando entram músicas novas.
+
 ## Sumário
 
 1. [Baixar](#1-baixar)
