@@ -281,11 +281,14 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
   ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Trocar versão do YouTube (não gostei)'],
   ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
-const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'X',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
+// nenhuma letra é atalho: letras sempre começam a busca pelo nome
+const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'DELETE',cancel:'END',pause:'SPACE',volUp:'PAGEUP',volDown:'PAGEDOWN',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'F9',search:'F3',stats:'F10',setup:'F2',fullscreen:'F11',exit:'ESC',quit:'F12'};
+const isLetter = k => /^\p{L}$/u.test(k || '');
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
-if (Object.entries(KEYS).some(([a, k]) => k === KEYS.dislike && a !== 'dislike')) KEYS.dislike = ''; // tecla já usada por outra ação
+for (const a in KEYS) if (isLetter(KEYS[a]) || !(a in DEFKEYS)) KEYS[a] = DEFKEYS[a]; // teclas antigas em letras voltam para o padrão novo
+for (const a in KEYS) if (Object.entries(KEYS).some(([b, k]) => b !== a && k && k === KEYS[a] && b < a)) KEYS[a] = '';
 const saveKeys = () => { try { localStorage.setItem('karaoke.keys', JSON.stringify(KEYS)); } catch {} };
-const keyLabel = k => ({SPACE:'Espaço', ENTER:'Enter', ESC:'Esc', ARROWUP:'↑', ARROWDOWN:'↓', ARROWLEFT:'←', ARROWRIGHT:'→', BACKSPACE:'⌫', PAGEUP:'PgUp', PAGEDOWN:'PgDn'}[k] || k || '—');
+const keyLabel = k => ({SPACE:'Espaço', ENTER:'Enter', ESC:'Esc', ARROWUP:'↑', ARROWDOWN:'↓', ARROWLEFT:'←', ARROWRIGHT:'→', BACKSPACE:'⌫', PAGEUP:'PgUp', PAGEDOWN:'PgDn', DELETE:'Del', END:'End', HOME:'Home', INSERT:'Ins'}[k] || k || '—');
 
 /* ---------- catálogo e arquivos ---------- */
 let CAT = new Map(), NORM = null, KIND = new Map(), catV = -1, filesV = -1;
@@ -333,7 +336,7 @@ function onState(m){
   const qs = '/api/qr.svg?u=' + encodeURIComponent(m.phoneUrl);
   if ($('#qrImg').dataset.u !== qs) { $('#qrImg').src = $('#qrImg2').src = qs; $('#qrImg').dataset.u = qs; $('#qrUrl').textContent = m.phoneUrl; }
   const c = m.counts; const chip = $('#folderChip');
-  chip.textContent = !c.video ? 'Nenhum vídeo — aperte E para escolher as pastas' : !m.catalogOk ? `${c.video.toLocaleString('pt-BR')} músicas · sem catálogo (aperte E)` : `${c.video.toLocaleString('pt-BR')} músicas`;
+  chip.textContent = !c.video ? 'Nenhum vídeo — aperte F2 para escolher as pastas' : !m.catalogOk ? `${c.video.toLocaleString('pt-BR')} músicas · sem catálogo (aperte F2)` : `${c.video.toLocaleString('pt-BR')} músicas`;
   chip.classList.toggle('warn', !c.video || !m.catalogOk);
   renderQueue(); syncPlayer(); applyVolume(); applyTom();
   if (overlay === 'stats') openStats();
@@ -542,7 +545,7 @@ function statusOf(code){
 }
 function renderPreview(){
   const p = $('#preview');
-  if (!codeBuf) { p.innerHTML = `<div class="pHint">Ou aperte <kbd>${keyLabel(KEYS.search)}</kbd> ou comece a digitar o nome</div>`; return; }
+  if (!codeBuf) { p.innerHTML = `<div class="pHint">Ou comece a digitar o nome da música ou do artista</div>`; return; }
   const code = full(codeBuf), s = CAT.get(code), [cls, txt] = statusOf(code);
   if (!s && codeBuf.length < 5) { p.innerHTML = `<div class="pHint">Continue digitando…</div>`; return; }
   p.innerHTML = s ? `<div class="pTitle">${esc(s.title)}</div><div class="pArtist">${esc(s.artist)}</div>${s.start ? `<div class="pStart">“${esc(s.start)}…”</div>` : ''}<div class="pStatus ${cls}">${txt}</div>`
@@ -592,38 +595,47 @@ function openOverlay(n){ closeOverlay(); overlay = n; $('#' + n + 'Ov').classLis
 function closeOverlay(){ if (!overlay) return; $('#' + overlay + 'Ov').classList.add('hidden'); overlay = null; capture = null; document.activeElement?.blur?.(); }
 
 /* busca: pasta → catálogo → YouTube */
-let results = [], sel = 0, src = 'pasta', ytQuery = '';
-const SRC = {pasta:'Músicas com vídeo na pasta', catalogo:'Catálogo inteiro', youtube:'YouTube (Enter busca)'};
+let results = [], sel = 0, src = 'catalogo', ytQuery = '', ytAutoT = 0, ytAutoQ = '';
+const SRC = {catalogo:'Catálogo inteiro', pasta:'Só com vídeo na pasta', youtube:'YouTube (Enter busca)'};
 function buildNorm(){ NORM = []; for (const s of CAT.values()) NORM.push([s, norm(`${s.title} ${s.artist} ${s.start}`), norm(s.title)]); NORM.sort((a, b) => a[0].code < b[0].code ? -1 : 1); }
 function doSearch(){
   $('#sFilter').innerHTML = `<kbd>Tab</kbd> ${SRC[src]}`;
-  if (src === 'youtube') { if (!ytQuery) { results = []; $('#sCount').textContent = ST?.yt ? 'Digite e aperte Enter para buscar no YouTube' : 'Busca no YouTube precisa da chave da API (aperte E na tela inicial)'; renderResults(); } return; }
+  if (src === 'youtube') { if (!ytQuery) { results = []; $('#sCount').textContent = ST?.yt ? 'Digite e aperte Enter para buscar no YouTube' : 'Busca no YouTube precisa da chave da API (F2 → Configurações)'; renderResults(); } return; }
   if (!NORM) buildNorm();
   const q = norm($('#searchInput').value.trim()), terms = q.split(/\s+/).filter(Boolean), hits = [];
   for (const row of NORM) { const s = row[0]; if (src === 'pasta' && !['video', 'other'].includes(KIND.get(s.code))) continue;
     if (terms.every(t => row[1].includes(t) || s.code.startsWith(t))) { hits.push(row); if (hits.length >= 600) break; } }
-  if (q) hits.sort((a, b) => (b[2].startsWith(q) - a[2].startsWith(q)) || (b[2].includes(q) - a[2].includes(q)));
+  const playable = c => ['video', 'other'].includes(KIND.get(c)) || viaYt(c);
+  if (q) hits.sort((a, b) => (playable(b[0].code) - playable(a[0].code)) || (b[2].startsWith(q) - a[2].startsWith(q)) || (b[2].includes(q) - a[2].includes(q)));
   results = hits.slice(0, 200).map(r => ({...r[0], kind:'cat'})); sel = 0;
-  $('#sCount').textContent = hits.length >= 600 ? 'Mais de 600 resultados — refine a busca' : hits.length ? `${hits.length} resultado${hits.length === 1 ? '' : 's'}` : (q ? 'Nada encontrado — aperte Tab para procurar no catálogo ou no YouTube' : '');
+  const raw = $('#searchInput').value.trim(), link = /youtu\.?be/i.test(raw);
+  if (raw) results.push({kind:'ytq', q:raw, link}); // última linha: procurar no YouTube (ou tocar o link colado)
+  if (link) sel = results.length - 1;
+  $('#sCount').textContent = hits.length >= 600 ? 'Mais de 600 resultados — refine a busca' : hits.length ? `${hits.length} resultado${hits.length === 1 ? '' : 's'} no catálogo` : (q ? (ST?.yt && raw.length >= 4 ? 'Não está no catálogo — procurando no YouTube…' : 'Não está no catálogo') : '');
   renderResults();
+  clearTimeout(ytAutoT); // nada no catálogo: procura no YouTube sozinho quando parar de digitar
+  if (!hits.length && !link && raw.length >= 4 && ST?.yt && raw !== ytAutoQ) ytAutoT = setTimeout(() => { if ($('#searchInput').value.trim() === raw && overlay === 'search') { ytAutoQ = raw; ytSearch(); } }, 1100);
 }
 async function ytSearch(){
   const q = $('#searchInput').value.trim(); if (!q) return;
   ytQuery = q; $('#sCount').textContent = 'Buscando no YouTube…';
   const r = await api('/api/yt?q=' + encodeURIComponent(q));
-  if (!r.ok) { results = []; $('#sCount').textContent = r.msg; renderResults(); return; }
-  results = r.items.map(i => ({kind:'yt', ...i})); sel = 0; $('#sCount').textContent = `${results.length} vídeos no YouTube`; renderResults();
+  if (!r.ok) { $('#sCount').textContent = r.msg; return; } // mantém o que já estava na lista
+  if ($('#searchInput').value.trim() !== q) return; // a pessoa já mudou o texto
+  results = r.items.map(i => ({kind:'yt', ...i})); sel = 0; $('#sCount').textContent = `${results.length} vídeos no YouTube para “${q}” — apague ou digite para voltar ao catálogo`; renderResults();
 }
 function renderResults(){
   const ul = $('#results'), per = $('#searchOv').classList.contains('mini') ? 4 : clamp(Math.floor((ul.clientHeight || window.innerHeight * .6) / (window.innerHeight * (src === 'youtube' ? .095 : .068))), 3, 14);
   const start = clamp(sel - Math.floor(per / 2), 0, Math.max(0, results.length - per));
   ul.innerHTML = results.slice(start, start + per).map((s, k) => { const i = start + k;
+    if (s.kind === 'ytq') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span class="rc" style="color:#ff4d5e">▶</span><div style="min-width:0"><div class="rt">${s.link ? 'Tocar este link do YouTube' : `Procurar “${esc(s.q)}” no YouTube`}</div><div class="ra">${s.link || ST?.yt ? 'Enter ou clique' : 'Precisa da chave do YouTube (Configurações) — ou cole um link do YouTube'}</div></div><span class="rs st-ok">YouTube</span></li>`;
     if (s.kind === 'yt') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${esc(s.thumb)}" alt=""><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.channel)}</div></div><span class="rs st-ok">tocar</span></li>`;
     const k2 = KIND.get(s.code), [cls, lbl] = viaYt(s.code) ? ['st-ok', 'YouTube'] : !k2 ? ['st-err', 'sem vídeo'] : k2 === 'rps' ? ['st-rps', '.rps'] : ['st-ok', 'tocar'];
     return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span class="rc">${s.code}</span><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.artist)}${s.start ? ' · “' + esc(s.start) + '…”' : ''}</div></div><span class="rs ${cls}">${lbl}</span></li>`; }).join('');
 }
 async function reserveSel(){
   const s = results[sel]; if (!s) return;
+  if (s.kind === 'ytq') { if (s.link) { const r = await api('/api/reserve-yt', {url:s.q}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok && $('#searchOv').classList.contains('mini')) closeOverlay(); } else if (ST?.yt) ytSearch(); else toast('Para buscar no YouTube, coloque a chave em Configurações (F2)', 'err'); return; }
   if (s.kind === 'yt') { const r = await api('/api/reserve-yt', {id:s.id, title:s.title, channel:s.channel}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); }
   else { const r = await api('/api/reserve', {code:s.code}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok && $('#searchOv').classList.contains('mini')) closeOverlay(); return; }
   if ($('#searchOv').classList.contains('mini')) closeOverlay();
@@ -632,7 +644,7 @@ $('#results').addEventListener('click', e => { const li = e.target.closest('li[d
 $('#searchInput').addEventListener('input', () => { if (src !== 'youtube') doSearch(); });
 function openSearch(first){
   openOverlay('search'); $('#searchOv').classList.toggle('mini', !!ST?.current || !!ST?.waiting); // tocando: busca compacta no alto, sem tapar o vídeo
-  const i = $('#searchInput'); i.value = first || ''; ytQuery = ''; src = 'pasta'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); doSearch(); }
+  const i = $('#searchInput'); i.value = first || ''; ytQuery = ''; ytAutoQ = ''; src = 'catalogo'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); doSearch(); }
 
 /* configurações */
 function renderKeys(){
@@ -769,6 +781,7 @@ document.addEventListener('keydown', async e => {
   if (e.repeat && !['ARROWUP', 'ARROWDOWN'].includes(k) && k !== K.volUp && k !== K.volDown) { if (overlay !== 'search' && overlay !== 'setup') e.preventDefault(); return; }
 
   if (capture) { e.preventDefault(); if (k === 'ESC') { capture = null; renderKeys(); return; }
+    if (isLetter(k)) { toast('As letras ficam livres para a busca pelo nome — escolha outra tecla', 'err'); return; }
     if (digitOf(e)) { toast('Os números são usados para o código', 'err'); return; }
     for (const id in KEYS) if (KEYS[id] === k && id !== capture) KEYS[id] = '';
     KEYS[capture] = k; capture = null; saveKeys(); renderKeys(); return; }
@@ -780,7 +793,7 @@ document.addEventListener('keydown', async e => {
     else if (k === 'ARROWUP') { e.preventDefault(); sel = Math.max(sel - 1, 0); renderResults(); }
     else if (k === 'PAGEDOWN') { e.preventDefault(); sel = Math.min(sel + 8, results.length - 1); renderResults(); }
     else if (k === 'PAGEUP') { e.preventDefault(); sel = Math.max(sel - 8, 0); renderResults(); }
-    else if (k === 'TAB') { e.preventDefault(); src = src === 'pasta' ? 'catalogo' : src === 'catalogo' ? 'youtube' : 'pasta'; ytQuery = ''; results = []; doSearch(); }
+    else if (k === 'TAB') { e.preventDefault(); src = src === 'catalogo' ? 'pasta' : src === 'pasta' ? 'youtube' : 'catalogo'; ytQuery = ''; results = []; doSearch(); }
     else if (k === 'ENTER') { e.preventDefault(); if (src === 'youtube' && $('#searchInput').value.trim() !== ytQuery) ytSearch(); else reserveSel(); }
     return;
   }

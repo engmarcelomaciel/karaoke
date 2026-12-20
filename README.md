@@ -21,7 +21,7 @@ Não precisa instalar nada além do próprio programa.
 6. [Usando pelo celular](#6-usando-pelo-celular)
 7. [Fila de reservas](#7-fila-de-reservas)
 8. [YouTube](#8-youtube)
-9. [Configurações (tecla E)](#9-configurações-tecla-e)
+9. [Configurações (tecla F2)](#9-configurações-tecla-f2)
 10. [Atualização automática](#10-atualização-automática)
 11. [Arquivos que o programa cria](#11-arquivos-que-o-programa-cria)
 12. [Problemas comuns](#12-problemas-comuns)
@@ -52,13 +52,13 @@ Na página, clique no arquivo **`Karaoke-x.y.z.exe`**, onde x.y.z é o número d
    - Se o **Firewall do Windows** perguntar, clique em **Permitir acesso** (marque "Redes privadas"). Sem isso, o celular não consegue se conectar.
 3. Abre uma **janela preta** (o servidor) e, em seguida, a **tela do karaokê em tela cheia**.
    - **Não feche a janela preta** enquanto estiver usando. Pode deixá-la minimizada.
-4. Na tela do karaokê, aperte **`E`** para abrir as **Configurações** e faça o seguinte:
+4. Na tela do karaokê, aperte **`F2`** para abrir as **Configurações** e faça o seguinte:
    - **Pastas das músicas:** clique em **"+ Adicionar pasta"** e escolha a pasta onde estão os vídeos. Pode ter várias pastas, e as subpastas também são lidas.
    - **Catálogo Dados_Ct (opcional):** o programa já vem com o catálogo. Só se você tiver um `Dados_Ct.Ini` próprio, clique em **"Procurar…"** e escolha o arquivo ou a pasta onde ele está. Se ele estiver dentro da pasta das músicas, é encontrado sozinho.
    - Clique em **Salvar**.
 5. Pronto! Digite o **código da música** e aperte **Enter**.
 
-> Dica: a janela do karaokê é aberta numa cópia separada do Chrome/Edge, que não mexe no seu navegador normal. Para sair da tela cheia, aperte `F`. Para fechar o karaokê, aperte `F12`.
+> Dica: a janela do karaokê é aberta numa cópia separada do Chrome/Edge, que não mexe no seu navegador normal. Para sair da tela cheia, aperte `F11`. Para fechar o karaokê, aperte `F12`.
 
 ---
 
@@ -99,9 +99,11 @@ O **número no nome do arquivo** é o código da música:
 - **Pelo código:** digite os números e aperte **Enter**.
   - A digitação funciona como numa calculadora: o número entra pela direita.
   - Não precisa digitar os zeros da frente: `1001` vira `01001`.
-- **Pelo nome:** comece a **digitar o nome da música ou do artista**, ou aperte **`B`**.
-  - Use **↑ ↓** para escolher e **Enter** para reservar.
-  - **Tab** troca onde procurar: *músicas com vídeo na pasta* → *catálogo inteiro* → *YouTube*.
+- **Pelo nome:** é só **começar a digitar** o nome da música ou do artista. Nenhuma letra é atalho, então qualquer letra abre a busca.
+  - Use **↑ ↓** para escolher e **Enter** para reservar. As músicas que tocam aparecem primeiro.
+  - **Se a música não estiver no catálogo**, ele procura **no YouTube sozinho** quando você para de digitar. Isso precisa da chave do YouTube, veja a [seção 8](#8-youtube). A última linha da lista também tem sempre **"Procurar no YouTube"**.
+  - Dá para **colar um link do YouTube** (Ctrl+V) e apertar Enter.
+  - **Tab** troca onde procurar: *catálogo inteiro* → *só com vídeo na pasta* → *YouTube*.
   - Durante uma música, a busca aparece **pequena, no alto da tela**, para não tapar a letra.
 
 ### Teclas
@@ -109,26 +111,25 @@ O **número no nome do arquivo** é o código da música:
 | Tecla | O que faz |
 |---|---|
 | `0`–`9` | Digita o código da música |
+| Letras | Começam a busca pelo nome |
 | `Enter` | Reserva o código digitado / começa a tocar a fila |
-| `U` | Limpa o código digitado |
-| `Q` | Pula a música que está tocando (parado: tira a última reserva da fila) |
+| `⌫` / `Del` | Apaga o último número / limpa o código todo |
 | `Espaço` | Pausa / continua |
-| `→` | Próxima música |
+| `→` | Próxima música (pula a atual) |
 | `←` | Volta ao início da música |
 | `←` `←` (duas vezes rápido) | Volta para a música anterior |
 | `↑` / `↓` | Tom + (mais agudo) / Tom − (mais grave) |
-| `M` / `N` | Volume + / Volume − |
-| `X` (duas vezes) | Troca a versão do YouTube por outra (só em música do YouTube) |
-| `B` | Buscar pelo nome |
+| `PgUp` / `PgDn` | Volume + / Volume − |
+| `End` | Tira a última reserva da fila |
+| `F2` | Configurações |
+| `F3` | Buscar pelo nome |
+| `F9` (duas vezes) | Troca a versão do YouTube por outra (só em música do YouTube) |
 | `F10` | Contadores (músicas tocadas) |
-| `E` | Configurações |
-| `F` | Entra / sai da tela cheia |
-| `Esc` | Para a música / fecha janelas |
+| `F11` | Entra / sai da tela cheia |
 | `F12` | Fechar o karaokê (pede confirmação) |
+| `Esc` | Para a música / fecha janelas |
 
-> As letras que são atalho (`B`, `E`, `F`, `M`, `N`, `Q`, `U`, `X`) não abrem a busca ao serem digitadas. Para buscar um nome que começa com uma delas, aperte `B` antes.
->
-> **Todas as teclas podem ser trocadas** em Configurações → *Teclas desta TV*.
+> **Todas as teclas podem ser trocadas** em Configurações → *Teclas desta TV*. Só as letras não podem ser usadas, porque ficam para a busca.
 
 ---
 
@@ -209,7 +210,7 @@ A chave só é necessária para **buscar** no YouTube e para tocar músicas que 
 3. Abra o menu **APIs e serviços → Biblioteca**, procure **YouTube Data API v3** e clique em **Ativar**.
 4. Vá em **APIs e serviços → Credenciais → Criar credenciais → Chave de API**.
 5. Copie a chave (começa com `AIza…`).
-6. No karaokê, aperte **`E`**, cole a chave em **"Chave da API do YouTube"** e clique em **Salvar**.
+6. No karaokê, aperte **`F2`**, cole a chave em **"Chave da API do YouTube"** e clique em **Salvar**.
 
 > Recomendado: em "Restringir chave", limite a chave à **YouTube Data API v3**.
 
@@ -236,14 +237,14 @@ Em **Configurações → YouTube: aprender sozinho**, o karaokê usa a **sobra d
 
 Às vezes a versão do YouTube encontrada é ruim. Durante a música, use **👎 trocar versão**:
 
-- na TV: tecla `X` duas vezes, ou o botão na barra do mouse;
+- na TV: tecla `F9` duas vezes, ou o botão na barra do mouse;
 - no celular: botão *trocar*.
 
 A versão ruim é **descartada para sempre** e o karaokê toca outra. Para desfazer, use **Configurações → Desfazer "não gostei"**.
 
 ---
 
-## 9. Configurações (tecla E)
+## 9. Configurações (tecla F2)
 
 | Opção | Para que serve |
 |---|---|
