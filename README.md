@@ -78,6 +78,10 @@ Mesmo assim, o iPhone funciona como **controle**: é só ler o QR Code. Ele tamb
 
 ## 2. Primeiro uso, passo a passo
 
+> **Mac?** Siga o [passo a passo do Mac](#primeiro-uso-no-mac) logo abaixo. **Não tem os vídeos?** Veja [Usar sem vídeos (só YouTube)](#usar-sem-vídeos-só-youtube).
+
+### Windows
+
 1. **Crie uma pasta para o programa**, por exemplo `C:\Karaoke`, e coloque o `.exe` dentro dela. O programa guarda as configurações nessa mesma pasta.
 2. **Dê dois cliques no `.exe`.**
    - Se aparecer **"O Windows protegeu o computador"**, clique em **Mais informações** e depois em **Executar assim mesmo**. O aviso aparece porque o programa não tem assinatura digital paga.
@@ -91,6 +95,43 @@ Mesmo assim, o iPhone funciona como **controle**: é só ler o QR Code. Ele tamb
 5. Pronto! Digite o **código da música** e aperte **Enter**.
 
 > Dica: a janela do karaokê é aberta numa cópia separada do Chrome/Edge, que não mexe no seu navegador normal. Para sair da tela cheia, aperte `F11`. Para fechar o karaokê, aperte `F12`.
+
+### Primeiro uso no Mac
+
+**Antes:** instale o **Google Chrome** (google.com/chrome), se ainda não tiver. O karaokê abre a tela nele.
+
+1. Baixe o **`Karaoke-x.y.z-macOS.zip`** na [página de downloads](https://github.com/engmarcelomaciel/karaoke/releases/latest).
+2. Dê dois cliques no zip. Aparece a pasta **Karaoke-Mac**. **Arraste essa pasta para a pasta Documentos** (ou outro lugar fixo), porque o programa guarda as configurações dentro dela.
+3. **Libere o programa no Mac.** Ele não vem da App Store, então o Mac bloqueia na primeira vez. Use um dos dois jeitos:
+   - **Jeito 1 (Ajustes):** dê dois cliques em **Karaoke**. Vai aparecer *"não pode ser aberto"*. Clique em **OK** e abra **Ajustes do Sistema → Privacidade e Segurança**. Desça até a mensagem sobre o "Karaoke" e clique em **Abrir Mesmo Assim**. Digite a senha do Mac e confirme **Abrir**.
+   - **Jeito 2 (Terminal, libera tudo de uma vez):** abra o app **Terminal**, digite `xattr -dr com.apple.quarantine ` (com espaço no final), **arraste a pasta Karaoke-Mac para dentro da janela do Terminal** e aperte **Enter**. Depois é só dar dois cliques em **Karaoke**.
+4. Ao abrir, aparece uma **janela do Terminal** (é o servidor, deixe aberta) e o **Chrome em tela cheia** com o karaokê.
+   - Se o Mac perguntar se o Karaoke pode **aceitar conexões de rede**, clique em **Permitir**. Sem isso, os celulares não conectam.
+   - Se ele pedir para **instalar o Rosetta**, aceite. É da própria Apple e só acontece nos Macs com chip M1–M4.
+   - Se ele perguntar se o Terminal pode **acessar Documentos, Downloads ou outra pasta**, clique em **Permitir** (é para ler os vídeos).
+5. **Configure.** No teclado do Mac, as teclas F precisam do **fn**: **fn + F2** abre as Configurações. Também dá para clicar em **"F2 Config."** no rodapé da tela inicial.
+   - Tem vídeos? Adicione a pasta em **Pastas das músicas**.
+   - Não tem? Coloque a **chave do YouTube** (veja a [seção 8](#8-youtube)).
+   - Clique em **Salvar**.
+6. **Para fechar:** clique em **"F12 Fechar"** no rodapé (ou **fn + F12**).
+   - **Sair da tela cheia:** **fn + F11** ou **Cmd + Ctrl + F**.
+   - **Fechar tudo de vez:** feche a janela do Terminal.
+
+> No Mac, as atualizações **não** são automáticas. Quando sair versão nova, baixe o zip de novo e troque os arquivos **Karaoke** e **Karaoke-ChipApple** dentro da pasta. As configurações continuam lá.
+
+### Primeiro uso no Linux
+
+Descompacte o `.tar.gz` numa pasta sua e rode `./Karaoke` no terminal. É preciso ter o Google Chrome ou o Chromium instalado.
+
+### Usar sem vídeos (só YouTube)
+
+O karaokê funciona **sem nenhum arquivo de vídeo**: digite o código ou busque pelo nome e ele toca a versão karaokê do YouTube. O catálogo de mais de 37 mil músicas já vem dentro do programa.
+
+1. Crie a **chave do YouTube** (grátis, 5 minutos). O passo a passo está na [seção 8](#como-conseguir-a-chave-grátis).
+2. Cole a chave em **Configurações → Chave da API do YouTube** e clique em **Salvar**.
+3. Confira que a opção **"tocar a versão karaokê do YouTube"** está marcada. Ela vem marcada.
+
+As músicas que já têm versão conhecida tocam até sem chave. A chave serve para buscar as outras. Veja a [seção 8](#8-youtube) sobre o limite diário de buscas.
 
 ---
 
@@ -166,6 +207,28 @@ O **número no nome do arquivo** é o código da música:
 | `Esc` | Para a música / fecha janelas |
 
 > **Todas as teclas podem ser trocadas** em Configurações → *Teclas desta TV*. Só as letras não podem ser usadas, porque ficam para a busca.
+
+### Teclas no Mac
+
+O teclado do Mac não tem algumas teclas do PC, e as teclas F precisam do **fn**:
+
+| No PC | No Mac |
+|---|---|
+| `F2` (Configurações) | `fn` + `F2` |
+| `F3` (Buscar) | `fn` + `F3`, ou só comece a digitar |
+| `F4` (Aleatória) | `fn` + `F4` |
+| `F6` / `F7` (Favoritos) | `fn` + `F6` / `fn` + `F7` |
+| `F9` (Trocar versão) | `fn` + `F9` |
+| `F10` (Contadores) | `fn` + `F10` |
+| `F11` (Tela cheia) | `fn` + `F11`, ou `Cmd` + `Ctrl` + `F` |
+| `F12` (Fechar) | `fn` + `F12` |
+| `PgUp` / `PgDn` (Volume) | `fn` + `↑` / `fn` + `↓` |
+| `End` (Tirar a última reserva) | `fn` + `→` |
+| `Del` (Limpar o código) | `fn` + `Delete` |
+| `⌫` (Apagar um número) | `Delete` |
+| `Enter`, `Esc`, `Espaço`, setas | iguais |
+
+> **Mais fácil no Mac:** use o mouse ou o trackpad. Na tela inicial, as dicas do rodapé são clicáveis. Durante a música, mexa o mouse para aparecer a barra de controles. Ou use o celular pelo QR Code.
 
 ---
 
@@ -252,10 +315,13 @@ A chave só é necessária para **buscar** no YouTube e para tocar músicas que 
 
 ### Como conseguir a chave (grátis)
 
+É uma "senha" que o Google dá de graça para o programa poder buscar no YouTube. Leva uns 5 minutos e não precisa de cartão de crédito.
+
 1. Acesse **[console.cloud.google.com](https://console.cloud.google.com/)** com uma conta Google.
 2. Crie um **projeto** (qualquer nome, por exemplo "Karaoke").
 3. Abra o menu **APIs e serviços → Biblioteca**, procure **YouTube Data API v3** e clique em **Ativar**.
 4. Vá em **APIs e serviços → Credenciais → Criar credenciais → Chave de API**.
+   - Se pedir para "configurar a tela de consentimento" ou "tipo de credencial", escolha **Chave de API** e **Dados públicos**. Não precisa de OAuth.
 5. Copie a chave (começa com `AIza…`).
 6. No karaokê, aperte **`F2`**, cole a chave em **"Chave da API do YouTube"** e clique em **Salvar**.
 
