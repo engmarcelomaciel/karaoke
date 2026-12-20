@@ -24,17 +24,17 @@ jobs:
       - name: Montar páginas
         run: bash build.sh
 
-      - name: Gerar Karaoke.exe (Windows x64)
-        run: npx pkg . -t node22-win-x64 -o dist/Karaoke.exe
-
       - name: Ler versão
         id: v
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Gerar Karaoke-${{ steps.v.outputs.version }}.exe (Windows x64)
+        run: npx pkg . -t node22-win-x64 -o dist/Karaoke-${{ steps.v.outputs.version }}.exe
 
       - name: Publicar release v${{ steps.v.outputs.version }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
           name: Karaokê ${{ steps.v.outputs.version }}
-          files: dist/Karaoke.exe
+          files: dist/Karaoke-${{ steps.v.outputs.version }}.exe
           make_latest: true
