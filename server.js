@@ -252,6 +252,29 @@ async function ytForCode(code) {
   log(`YouTube: ${code} · ${s.title} → ${ids[0].id} (${ids[0].title})`);
   return YTC[code];
 }
+/* Favoritos por pessoa (ligados ao nome do celular), guardados em karaoke-favoritos.json */
+const FAV_FILE = path.join(BASE, 'karaoke-favoritos.json');
+let FAV = readJSON(FAV_FILE, {});
+const saveFav = () => { try { fs.writeFileSync(FAV_FILE, JSON.stringify(FAV)); } catch (e) { log('Favoritos: erro ao salvar', e.message); } };
+function favList(name) { const k = singerKey({ by: name }); return k && FAV[k] ? FAV[k].items : []; }
+function favOp(b) {
+  const name = String(b.name || '').trim().slice(0, 24), k = singerKey({ by: name });
+  if (!k) return { ok: false, msg: 'Preencha “Seu nome” para guardar favoritos' };
+  const rec = FAV[k] || (FAV[k] = { name, items: [] }); rec.name = name;
+  const code = b.code ? String(b.code).replace(/\D/g, '').slice(-5).padStart(5, '0') : '';
+  const yt = b.yt ? ytIdFrom(b.yt) : '';
+  const key = code ? code : yt ? 'yt:' + yt : '';
+  if (!key) return { ok: false, msg: 'Música inválida' };
+  const i = rec.items.findIndex(x => x.key === key);
+  if (b.op === 'remove' || (b.op === 'toggle' && i >= 0)) { if (i >= 0) rec.items.splice(i, 1); saveFav(); return { ok: true, fav: false, items: rec.items }; }
+  if (i < 0) {
+    const s = code ? CAT.get(code) : null;
+    rec.items.unshift({ key, code, yt, title: String((s && s.title) || b.title || '').slice(0, 140), artist: String((s && s.artist) || b.artist || '').slice(0, 80), at: Date.now() });
+    if (rec.items.length > 500) rec.items.length = 500;
+    saveFav();
+  }
+  return { ok: true, fav: true, items: rec.items };
+}
 async function reserveLocal(rawCode, by, cid) {
   const code = String(rawCode || '').replace(/\D/g, '').slice(-5).padStart(5, '0');
   if (!/^\d{5}$/.test(code) || code === '00000') return { ok: false, msg: 'Código inválido' };
@@ -405,6 +428,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/files') { if (Date.now() - lastScan > 120000) scanVideos(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(filesJSON); }
       if (p === '/api/state') return json(res, publicState());
       if (p === '/api/qr.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(qrSvg(phoneUrl())); }
+      if (p === '/api/fav') return json(res, { ok: true, items: favList(u.searchParams.get('name')) });
       if (p === '/api/yt') return json(res, await ytSearch(String(u.searchParams.get('q') || '').slice(0, 120)));
       if ((p === '/api/config' || p === '/api/browse') && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, counts: counts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
@@ -431,6 +455,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
       if (p === '/api/reserve') return json(res, await reserveLocal(b.code, b.by, b.cid));
+      if (p === '/api/fav') return json(res, favOp(b));
       if (p === '/api/remove-own') {
         const i = S.queue.findIndex(q => q.id === b.id);
         if (i < 0) return json(res, { ok: false, msg: 'Essa música já não está na fila' });
