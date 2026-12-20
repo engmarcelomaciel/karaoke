@@ -193,7 +193,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <h3>Pastas das músicas <small style="font-weight:500;color:var(--muted);font-size:calc(var(--u)*1.35)">— pode ter várias; as subpastas também são lidas</small></h3>
       <div class="dirs" id="dirList"></div>
       <div class="row" style="grid-column:1/-1"><button class="btn sec sm" id="btnAddDir">+ Adicionar pasta</button></div>
-      <label style="grid-column:1/-1">Catálogo Dados_Ct.Ini (vazio = procura dentro das pastas das músicas)
+      <label style="grid-column:1/-1">Catálogo Dados_Ct — arquivo ou pasta (todos os Dados_Ct encontrados, inclusive nas pastas das músicas, são juntados)
         <div class="pickRow"><input type="text" id="cfCat" spellcheck="false" placeholder="ex.: C:\KARAOKÊ RPS\Catálogo\Dados_Ct.Ini"><button class="btn sec sm" id="btnPickCat">Procurar…</button></div></label>
       <label style="grid-column:1/-1">Chave da API do YouTube (opcional, para buscar no YouTube)<input type="text" id="cfYt" spellcheck="false" placeholder="AIza…"></label>
       <label>Intervalo entre músicas (segundos, 0 = sem intervalo)<input type="number" id="cfGap" min="0" max="300" step="5"></label>
@@ -616,7 +616,8 @@ async function openSetup(keepDraft){
   const c = await api('/api/config');
   if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c);
-  $('#cfInfo').textContent = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: ${c.catalogSize.toLocaleString('pt-BR')} músicas${c.catalogFound ? ' (' + c.catalogFound + ')' : ' — Dados_Ct.Ini não encontrado'}`;
+  $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
+    + (c.catalogFiles || []).slice().reverse().map(f => `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
 async function saveSetup(){
@@ -647,6 +648,7 @@ async function browseTo(p){
   if (!r.ok && p) { toast(r.msg, 'err'); if (r.parent !== undefined && r.parent !== p) return browseTo(r.parent); }
   BR.path = r.path; const it = [];
   if (r.path && BR.mode === 'dir') it.push({k:'use', name:`✔ Usar esta pasta${r.videos ? ` (${r.videos.toLocaleString('pt-BR')} vídeos aqui)` : ' (as subpastas também são lidas)'}`, path:r.path});
+  if (r.path && BR.mode === 'file') it.push({k:'use', name:'✔ Usar esta pasta: junta todos os Dados_Ct desta pasta e das subpastas', path:r.path});
   for (const f of r.files) it.push({k:'file', name:f.name, path:f.path});
   if (r.path) it.push({k:'up', name:'.. voltar', path:r.parent || ''});
   for (const d of r.dirs) it.push({k:'dir', name:d.name, path:d.path});

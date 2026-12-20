@@ -66,36 +66,51 @@ function parseCatalog(text) {
   }
   return m;
 }
-function findCatalogFile() {
-  const cands = [];
+/* Catálogo: junta TODOS os Dados_Ct*.Ini encontrados (pasta/arquivo do catálogo + pastas das músicas e subpastas).
+   Os arquivos são lidos do mais antigo para o mais novo; o mais novo prevalece, e os campos vazios são completados pelos outros. */
+const INI_RE = /^dados[ _-]?ct.*\.ini$/i;
+let INI_LIST = [], INI_FROM_SCAN = new Set(), CAT_FILES = [];
+function refreshIniList() {
+  const set = new Set();
   if (CFG.catalogPath) {
-    try { const st = fs.statSync(CFG.catalogPath); if (st.isDirectory()) cands.push(...findIni(CFG.catalogPath, 2)); else cands.push(CFG.catalogPath); } catch {}
+    try { const st = fs.statSync(CFG.catalogPath); if (st.isDirectory()) findIni(CFG.catalogPath, 6).forEach(f => set.add(f)); else set.add(CFG.catalogPath); } catch {}
   }
-  for (const d of CFG.videoDirs) cands.push(...findIni(d, 2));
-  cands.push(...findIni(BASE, 2));
-  return cands.find(f => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || '';
+  for (const f of INI_FROM_SCAN) set.add(f);
+  if (!set.size) findIni(BASE, 2).forEach(f => set.add(f));
+  INI_LIST = [...set].filter(f => { try { return fs.statSync(f).isFile(); } catch { return false; } });
 }
 function findIni(dir, depth) {
   const out = [];
   try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
-      if (e.isFile() && /^dados_ct\.ini$/i.test(e.name)) out.push(p);
+      if (e.isFile() && INI_RE.test(e.name)) out.push(p);
       else if (e.isDirectory() && depth > 0 && !/^(\$|node_modules|windows$)/i.test(e.name)) out.push(...findIni(p, depth - 1));
     }
   } catch {}
   return out;
 }
+let catSig = '';
 function loadCatalog(force) {
-  const f = findCatalogFile();
-  let src, mtime = 0;
-  if (f) { try { mtime = fs.statSync(f).mtimeMs; } catch {} src = f; }
-  else src = '';
-  if (!force && src === catSource && mtime === catMtime) return false;
-  if (f) {
-    try { CAT = parseCatalog(decodeText(fs.readFileSync(f))); }
-    catch (e) { log('Erro lendo o catálogo:', e.message); return false; }
-  } else CAT = new Map();
+  if (force) refreshIniList();
+  const files = INI_LIST.map(f => { try { const st = fs.statSync(f); return { f, mtime: st.mtimeMs, size: st.size }; } catch { return null; } }).filter(Boolean)
+    .sort((a, b) => a.mtime - b.mtime);
+  const sig = files.map(x => x.f + '|' + x.mtime + '|' + x.size).join('\n');
+  if (!force && sig === catSig) return false;
+  const merged = new Map(), info = [];
+  for (const x of files) {
+    let m; try { m = parseCatalog(decodeText(fs.readFileSync(x.f))); } catch (e) { log('Erro lendo', x.f, e.message); continue; }
+    let novas = 0;
+    for (const [code, e] of m) {
+      const cur = merged.get(code);
+      if (!cur) { merged.set(code, { ...e }); novas++; continue; }
+      for (const k of ['artist', 'title', 'start', 'file']) if (e[k]) cur[k] = e[k];
+    }
+    info.push({ path: x.f, songs: m.size, added: novas, date: new Date(x.mtime).toISOString() });
+  }
+  CAT = merged; CAT_FILES = info;
+  const src = !files.length ? '' : files.length === 1 ? files[0].f : `${files.length} arquivos Dados_Ct mesclados`, mtime = 0;
+  catSig = sig;
   const artists = [], aIdx = new Map(), rows = [];
   for (const s of CAT.values()) {
     if (!aIdx.has(s.artist)) { aIdx.set(s.artist, artists.length); artists.push(s.artist); }
@@ -104,7 +119,8 @@ function loadCatalog(force) {
   catV++; catSource = src; catMtime = mtime;
   catJSON = Buffer.from(JSON.stringify({ v: catV, a: artists, s: rows }));
   catGz = zlib.gzipSync(catJSON, { level: 6 });
-  log(src ? `Catálogo: ${CAT.size} músicas — ${src}` : 'Catálogo Dados_Ct.Ini não encontrado — informe nas configurações (tecla E)');
+  if (src) { log(`Catálogo: ${CAT.size} músicas — ${src}`); for (const i of info) log(`  ${i.path}: ${i.songs} músicas (${i.added} novas)`); }
+  else if (lastScan || !CFG.videoDirs.length) log('Catálogo Dados_Ct.Ini não encontrado — informe nas configurações (tecla E)');
   return true;
 }
 
@@ -118,12 +134,13 @@ let FILES = new Map(), filesV = 0, filesJSON = '{}', scanning = false, lastScan 
 async function scanVideos() {
   if (scanning) return; scanning = true;
   const m = new Map();
-  let cnt = null;
+  let cnt = null; const inis = new Set();
   async function walk(dir, depth) {
     let ents; try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) { if (depth < 5 && !e.name.startsWith('$')) await walk(p, depth + 1); continue; }
+      if (INI_RE.test(e.name)) { inis.add(p); continue; }
       const mm = /(\d+)\.([a-z0-9]+)$/i.exec(e.name); if (!mm) continue;
       const ext = mm[2].toLowerCase();
       const kind = ext === 'rps' ? 'rps' : PLAY_EXT.has(ext) ? 'video' : OTHER_EXT.has(ext) ? 'other' : null;
@@ -141,6 +158,9 @@ async function scanVideos() {
     ds.push({ path: d, exists, ...cnt });
   }
   DIRSTAT = ds;
+  const iniChanged = inis.size !== INI_FROM_SCAN.size || [...inis].some(f => !INI_FROM_SCAN.has(f));
+  INI_FROM_SCAN = inis;
+  if (iniChanged) { refreshIniList(); if (loadCatalog(false)) broadcastState(); }
   const changed = m.size !== FILES.size || [...m].some(([k, v]) => FILES.get(k)?.path !== v.path);
   FILES = m; lastScan = Date.now(); scanning = false;
   if (changed || !filesV) {
@@ -431,7 +451,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/fav') return json(res, { ok: true, items: favList(u.searchParams.get('name')) });
       if (p === '/api/yt') return json(res, await ytSearch(String(u.searchParams.get('q') || '').slice(0, 120)));
       if ((p === '/api/config' || p === '/api/browse') && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
-      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, counts: counts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
+      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
       if (p === '/api/browse') return json(res, await browse(u.searchParams.get('path') || '', u.searchParams.get('mode') || 'dir'));
       if (p.startsWith('/video/')) return serveVideo(req, res, p.slice(7, 12));
       if (p === '/api/events') {
