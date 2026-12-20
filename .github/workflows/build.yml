@@ -28,16 +28,29 @@ jobs:
         run: |
           npx pkg . -t node22-linux-x64 -o dist/Karaoke
           cd dist && chmod +x Karaoke && tar czf Karaoke-${{ steps.v.outputs.version }}-Linux.tar.gz Karaoke && rm Karaoke
-      - name: macOS (Apple Silicon e Intel)
+      - name: macOS
         run: |
           V=${{ steps.v.outputs.version }}
-          sudo apt-get update -qq && (sudo apt-get install -y -qq ldid || echo "::warning::ldid indisponível")
-          npx pkg . -t node22-macos-arm64 -o out/Karaoke
-          npx pkg . -t node22-macos-x64 -o out/Karaoke-Intel
-          if command -v ldid >/dev/null; then ldid -S out/Karaoke; ldid -S out/Karaoke-Intel; fi
-          chmod +x out/Karaoke out/Karaoke-Intel
-          printf '%s\n' "Karaokê para Mac" "" "Macs com chip Apple (M1, M2, M3, M4): abra o arquivo Karaoke." "Macs com processador Intel: abra o arquivo Karaoke-Intel." "" "Na primeira vez o Mac bloqueia porque o programa não é da App Store:" "clique com o botão direito no arquivo > Abrir > Abrir." "Se não aparecer a opção, vá em Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim." > out/LEIA-ME.txt
-          cd out && zip -qry ../dist/Karaoke-$V-macOS.zip Karaoke Karaoke-Intel LEIA-ME.txt
+          mkdir -p out/Karaoke-Mac
+          npx pkg . -t node22-macos-x64 -o out/Karaoke-Mac/Karaoke
+          npx pkg . -t node22-macos-arm64 -o out/Karaoke-Mac/Karaoke-ChipApple
+          chmod +x out/Karaoke-Mac/Karaoke out/Karaoke-Mac/Karaoke-ChipApple
+          cat > out/Karaoke-Mac/LEIA-ME.txt <<'TXT'
+          Karaokê para Mac
+
+          Abra o arquivo "Karaoke" (funciona em todos os Macs).
+          Nos Macs com chip Apple (M1, M2, M3, M4) o Mac pode pedir para instalar o Rosetta: aceite, é da própria Apple.
+
+          Na primeira vez o Mac bloqueia porque o programa não vem da App Store:
+          clique com o botão direito no arquivo > Abrir > Abrir.
+          Se não aparecer a opção: Ajustes do Sistema > Privacidade e Segurança > "Abrir Mesmo Assim".
+
+          Opcional (Macs com chip Apple, versão nativa, um pouco mais rápida):
+          abra o Terminal, digite o comando abaixo (com o caminho da pasta) e depois abra "Karaoke-ChipApple":
+            codesign --force --sign - Karaoke-ChipApple
+          TXT
+          sed -i 's/^          //' out/Karaoke-Mac/LEIA-ME.txt
+          cd out && zip -qry ../dist/Karaoke-$V-macOS.zip Karaoke-Mac
       - name: Publicar release v${{ steps.v.outputs.version }}
         uses: softprops/action-gh-release@v2
         with:
