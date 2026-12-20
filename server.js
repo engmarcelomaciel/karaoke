@@ -451,9 +451,10 @@ function ytIdFrom(s) {
   const m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([\w-]{11})/i.exec(s);
   return m ? m[1] : null;
 }
-function getJSON(url) {
+function getJSON(url, redirects = 5) {
   return new Promise((res, rej) => {
     https.get(url, { headers: { 'User-Agent': 'Karaoke-Local/1.0' } }, r => {
+      if ([301, 302, 307, 308].includes(r.statusCode) && r.headers.location && redirects > 0) { r.resume(); return getJSON(new URL(r.headers.location, url).href, redirects - 1).then(res, rej); }
       let b = ''; r.setEncoding('utf8'); r.on('data', d => b += d);
       r.on('end', () => { try { const j = JSON.parse(b); r.statusCode >= 400 ? rej(new Error(j.error?.message || `HTTP ${r.statusCode}`)) : res(j); } catch (e) { rej(new Error(`HTTP ${r.statusCode}`)); } });
     }).on('error', rej).setTimeout(8000, function () { this.destroy(new Error('tempo esgotado')); });
@@ -947,13 +948,24 @@ function download(url, dest, redirects = 6) {
   });
 }
 let checking = false;
+/* Se o repositório mudar de dono ou de nome, o GitHub redireciona: aprende o endereço novo e passa a usá-lo */
+async function learnRepo() {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) return;
+  try {
+    const j = await getJSON(`https://api.github.com/repos/${CFG.updateRepo}`);
+    if (j && j.full_name && j.full_name.toLowerCase() !== CFG.updateRepo.toLowerCase() && /^[\w.-]+\/karaoke$/i.test(j.full_name)) {
+      log(`Repositório mudou de endereço: ${CFG.updateRepo} → ${j.full_name}`); CFG.updateRepo = j.full_name; saveCfg();
+    }
+  } catch (e) { log('Repositório:', e.message); }
+}
 async function checkUpdate(manual) {
   if (checking || UPD.state === 'restart' || UPD.state === 'restarting') return; if (!manual && !CFG.autoUpdate) return;
   if (IS_ANDROID) { UPD = { ...UPD, state: 'off', msg: 'No celular, o app avisa quando tem versão nova (baixar o .apk).' }; return; }
-  if (!process.pkg || process.platform !== 'win32') { UPD = { ...UPD, state: 'off', msg: process.pkg ? 'No Mac/Linux, baixe a versão nova em github.com/engmarcelomaciel/karaoke/releases' : 'A atualização automática funciona só no Karaoke.exe do Windows.' }; return; }
+  if (!process.pkg || process.platform !== 'win32') { UPD = { ...UPD, state: 'off', msg: process.pkg ? `No Mac/Linux, baixe a versão nova em github.com/${CFG.updateRepo}/releases` : 'A atualização automática funciona só no Karaoke.exe do Windows.' }; return; }
   if (!/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) { UPD = { ...UPD, state: 'off', msg: 'Repositório de atualização não configurado.' }; return; }
   checking = true;
   try {
+    await learnRepo();
     const rel = await getJSON(`https://api.github.com/repos/${CFG.updateRepo}/releases/latest`);
     const latest = String(rel.tag_name || '').replace(/^v/i, '');
     UPD.checkedAt = Date.now(); UPD.latest = latest;
@@ -1107,7 +1119,7 @@ server.on('listening', async () => {
   setInterval(tryApplyUpdate, 60000);
   setInterval(() => { if (loadCatalog(false)) broadcastState(); }, 30000);
   setInterval(() => scanVideos(), 300000);
-  setTimeout(syncExtraCatalog, 20000); setInterval(syncExtraCatalog, 12 * 3600000);
+  setTimeout(() => learnRepo().then(syncExtraCatalog), 20000); setInterval(() => learnRepo().then(syncExtraCatalog), 12 * 3600000);
   if (remoteActive()) { setTimeout(remoteDiscover, 2000); setInterval(() => { if (REMOTE.base && REMOTE.fails < 3) remoteRefresh(); else remoteDiscover(); }, 60000); }
   if (CFG.githubToken) { setTimeout(shareYoutube, 90000); setInterval(shareYoutube, 12 * 3600000); }
   checkLearnTask();
