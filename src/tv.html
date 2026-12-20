@@ -164,7 +164,7 @@ body.playing #toast{top:calc(var(--u)*26)}
     <button data-act="volDown">🔉<small>vol −</small></button><button data-act="volUp">🔊<small>vol +</small></button>
     <button data-act="tomDown">♭<small>tom −</small></button><button data-act="tomUp">♯<small>tom +</small></button>
     <span class="sep"></span>
-    <button data-act="dislike">👎<small>não gostei</small></button>
+    <button data-act="dislike" id="ctlDislike" class="hidden">👎<small>trocar versão</small></button>
     <button data-act="search">🔍<small>buscar</small></button><button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
   </div>
 </div>
@@ -275,7 +275,7 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
-  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Não gostei (troca a versão)'],
+  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Trocar versão do YouTube (não gostei)'],
   ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
 const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'X',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
@@ -317,6 +317,7 @@ function applyFit(){
 addEventListener('resize', applyScreen);
 $('#video').addEventListener('loadedmetadata', applyFit);
 function onState(m){
+  $('#ctlDislike').classList.toggle('hidden', m.current?.type !== 'yt');
   if (m.screenFormat && m.screenFormat !== SCREEN) { SCREEN = m.screenFormat; applyScreen(); }
   if (m.videoFit && m.videoFit !== FIT) { FIT = m.videoFit; applyFit(); }
   if (LOADED_VER && m.version && m.version !== LOADED_VER) { location.reload(); return; }
@@ -609,7 +610,7 @@ async function ytSearch(){
   results = r.items.map(i => ({kind:'yt', ...i})); sel = 0; $('#sCount').textContent = `${results.length} vídeos no YouTube`; renderResults();
 }
 function renderResults(){
-  const ul = $('#results'), per = clamp(Math.floor((ul.clientHeight || window.innerHeight * .6) / (window.innerHeight * (src === 'youtube' ? .095 : .068))), 3, 14);
+  const ul = $('#results'), per = $('#searchOv').classList.contains('mini') ? 4 : clamp(Math.floor((ul.clientHeight || window.innerHeight * .6) / (window.innerHeight * (src === 'youtube' ? .095 : .068))), 3, 14);
   const start = clamp(sel - Math.floor(per / 2), 0, Math.max(0, results.length - per));
   ul.innerHTML = results.slice(start, start + per).map((s, k) => { const i = start + k;
     if (s.kind === 'yt') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${esc(s.thumb)}" alt=""><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.channel)}</div></div><span class="rs st-ok">tocar</span></li>`;
@@ -664,6 +665,10 @@ async function saveSetup(){
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
+// formato da tela e ajuste dos vídeos: valem na hora, sem precisar clicar em Salvar
+['#cfScreen', '#cfFit'].forEach(id => $(id).addEventListener('change', async () => {
+  await api('/api/config', {screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
+  SCREEN = $('#cfScreen').value; FIT = $('#cfFit').value; applyScreen(); applyFit(); toast('Formato aplicado e salvo', 'ok'); }));
 function renderLearn(L, bad){
   if (L) { $('#learnInfo').textContent = `Buscas no YouTube hoje: ${L.used} de ~${L.quota} · ${L.cached.toLocaleString('pt-BR')} músicas já com versão guardada`
       + (L.running ? ' · aprendendo agora…' : L.lastRun ? ` · última vez ${new Date(L.lastRun).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}: ${L.msg}` : '');
@@ -811,9 +816,9 @@ function doAction(act){
     case 'tomUp': cmd('tomUp'); break;
     case 'tomDown': cmd('tomDown'); break;
     case 'dislike': {
-      if (!ST?.current) break;
+      if (ST?.current?.type !== 'yt') break; // só para música do YouTube
       const now = Date.now();
-      if (now - lastDislike > 4000) { lastDislike = now; toast(`👎 Descartar esta versão${ST.current.type === 'yt' ? '' : ' (vídeo da pasta)'} e procurar outra? Aperte de novo para confirmar`); break; }
+      if (now - lastDislike > 4000) { lastDislike = now; toast('👎 Não gostou desta versão do YouTube? Aperte de novo para trocar por outra'); break; }
       lastDislike = 0; api('/api/cmd', {cmd:'dislike'}).then(r => { if (!r.ok) toast(r.msg || 'Não foi possível', 'err'); }); break;
     }
     case 'search': openSearch(); break;

@@ -33,7 +33,7 @@ header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-t
 .modal input{width:100%;font:inherit;font-size:24px;letter-spacing:.3em;text-align:center;color:var(--ink);background:rgba(0,0,0,.35);border:1.5px solid rgba(61,224,255,.45);border-radius:14px;padding:12px;outline:none}
 .modal .row{display:flex;gap:8px;margin-top:14px}.modal .row .btn{flex:1}
 .modal .err{color:var(--err);font-size:13px;min-height:18px;margin-top:8px;text-align:center}
-.ctrls{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:12px}
+.ctrls{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
 .ctrls button{font:inherit;font-size:17px;min-width:0;color:var(--ink);background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:12px;height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 .ctrls button small{font-size:9px;white-space:nowrap;color:var(--muted);margin-top:3px}
 .ctrls button:active{transform:scale(.95);background:rgba(255,255,255,.12)}
@@ -131,7 +131,7 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
     <button data-c="volUp">🔊<small>vol +</small></button>
     <button data-c="tomDown" id="bTd">♭<small>tom −</small></button>
     <button data-c="tomUp" id="bTu">♯<small>tom +</small></button>
-    <button data-c="dislike" title="Não gostei desta versão">👎<small>ruim</small></button>
+    <button data-c="dislike" id="bDis" class="hidden" title="Não gostei desta versão do YouTube">👎<small>trocar</small></button>
   </div>
   <div class="vals"><span id="vVol">Volume 80%</span><span id="vTom">Tom normal</span></div>
   <div class="lockBar hidden" id="lockBar"><span id="lockTxt">🔒 Comandos protegidos por senha</span><span><button id="lockBtn">Desbloquear</button><button class="qb hidden" id="mQuit" title="Desligar o karaokê">⏻</button></span></div>
@@ -306,13 +306,14 @@ function onState(m){
   const b = $('#qBadge'); b.textContent = m.queue.length; b.classList.toggle('hidden', !m.queue.length);
   if (!m.locked && TOKEN) setToken('');
   renderLock(); renderQueue();
+  { const yt = m.current?.type === 'yt'; $('#bDis').classList.toggle('hidden', !yt); document.querySelector('.ctrls').style.gridTemplateColumns = `repeat(${yt ? 8 : 7},1fr)`; }
   { const c0 = m.current, b0 = $('#nowStar'); b0.classList.toggle('hidden', !c0); if (c0) { const on = isFav(c0.code, c0.type === 'yt' && !c0.code ? c0.yt : ''); b0.classList.toggle('on', on); b0.textContent = on ? '★' : '☆'; } }
 }
 document.querySelectorAll('.ctrls button').forEach(bt => bt.addEventListener('click', () => { vib(); const c = bt.dataset.c;
   if (c === 'pause' && ST?.waiting) { cmd('go'); return; }
   if (c === 'pause' && !ST?.current) { if (ST?.queue.length) cmd('play'); return; }
   if (c === 'skip' && ST?.current && unlocked() && !confirm('Pular a música que está tocando?')) return;
-  if (c === 'dislike') { if (!ST?.current) return; if (unlocked() && !confirm('Não gostou desta versão?\n\nEla será descartada e o karaokê procura outra no YouTube (e não usa mais esta).')) return; }
+  if (c === 'dislike') { if (!ST?.current) return; if (unlocked() && !confirm('Não gostou desta versão do YouTube?\n\nEla será descartada e o karaokê toca outra versão (e não usa mais esta).')) return; }
   cmd(c); }));
 
 /* abas */
