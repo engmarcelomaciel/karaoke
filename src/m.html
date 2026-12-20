@@ -45,6 +45,7 @@ main{padding:14px 16px}
 .digits{display:flex;justify-content:center;gap:8px;margin:6px 0 10px}
 .digits b{width:15vw;max-width:62px;height:19vw;max-height:78px;display:grid;place-items:center;font-size:min(11vw,46px);font-weight:700;border-radius:14px;background:rgba(0,0,0,.3);border:2px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums}
 .digits b.on{border-color:var(--cyan);box-shadow:0 0 14px rgba(61,224,255,.3)}
+.digits b.z{color:rgba(255,255,255,.2);border-color:rgba(61,224,255,.25)}
 .digits b.cur{border-color:rgba(255,61,139,.7)}
 .prev{text-align:center;min-height:74px;padding:4px 8px}
 .prev .t{font-size:19px;font-weight:750}.prev .a{font-size:14px;color:var(--cyan);margin-top:2px}.prev .s{font-size:13px;margin-top:6px;font-weight:600}
@@ -305,12 +306,16 @@ function go(v){ view = v; document.querySelectorAll('nav button').forEach(b => b
 
 /* código */
 let buf = '';
-function renderDigits(){ let h = ''; for (let i = 0; i < 5; i++) h += `<b class="${i < buf.length ? 'on' : i === buf.length ? 'cur' : ''}">${buf[i] ?? ''}</b>`; $('#digits').innerHTML = h; renderPrev(); }
+const full = b => b ? b.padStart(5, '0') : '';
+function renderDigits(){ let h = ''; const off = 5 - buf.length;
+  for (let i = 0; i < 5; i++) { const typed = i >= off; h += `<b class="${typed ? 'on' : buf ? 'z' : ''}${i === 4 && !buf ? ' cur' : ''}">${typed ? buf[i - off] : buf ? '0' : ''}</b>`; }
+  $('#digits').innerHTML = h; renderPrev(); }
 function status(code){ const k = KIND.get(code); return !k ? ['st-err', '✕ Sem vídeo na pasta'] : k === 'rps' ? ['st-rps', '🔒 .rps — só toca no RPS'] : k === 'other' ? ['st-rps', '▶ Formato antigo, pode não tocar'] : ['st-ok', '▶ Disponível']; }
 function renderPrev(){
   const p = $('#prev');
-  if (buf.length < 5) { p.innerHTML = `<div class="h">${buf ? 'Continue digitando…' : 'Digite os 5 números do código'}</div>`; return; }
-  const s = CAT.get(buf), [c, t] = status(buf);
+  if (!buf) { p.innerHTML = `<div class="h">Digite o código (o 0 da frente é opcional)</div>`; return; }
+  const s = CAT.get(full(buf)), [c, t] = status(full(buf));
+  if (!s && buf.length < 5) { p.innerHTML = `<div class="h">Continue digitando…</div>`; return; }
   p.innerHTML = s ? `<div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div><div class="s ${c}">${t}</div>` : `<div class="t" style="color:var(--muted)">Código fora da lista</div><div class="s ${c}">${t}</div>`;
 }
 $('#pad').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; vib();

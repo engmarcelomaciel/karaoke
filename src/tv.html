@@ -69,14 +69,17 @@ body.playing #toast{top:calc(var(--u)*26)}
 .kp button{font:inherit;font-size:calc(var(--u)*3);font-weight:700;color:var(--ink);height:calc(var(--u)*5.8);border-radius:calc(var(--u)*1.4);border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer}
 .kp button:hover{background:rgba(255,255,255,.14)}
 .kp .go{background:linear-gradient(135deg,var(--pink),var(--violet));border:0;font-size:calc(var(--u)*2.4)}
-.ctlBar{position:absolute;left:50%;bottom:calc(var(--u)*2.4);transform:translate(-50%,calc(var(--u)*3));opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;z-index:6;
-  display:flex;gap:calc(var(--u)*.8);padding:calc(var(--u)*1);border-radius:calc(var(--u)*1.6);background:rgba(10,8,30,.82);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.ctlBar.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-.ctlBar button{font:inherit;color:var(--ink);min-width:calc(var(--u)*7.4);height:calc(var(--u)*6.4);border-radius:calc(var(--u)*1);border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:calc(var(--u)*2.2);line-height:1}
-.ctlBar button small{font-size:calc(var(--u)*1.1);color:var(--muted)}
+.ctlBar{position:absolute;left:calc(var(--u)*2);top:calc(var(--u)*2);transform:translateY(calc(var(--u)*-2));opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;z-index:6;
+  display:flex;gap:calc(var(--u)*.6);padding:calc(var(--u)*.7);border-radius:calc(var(--u)*1.3);background:rgba(10,8,30,.82);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ctlBar.show{opacity:1;transform:translateY(0);pointer-events:auto}
+.nextBar{transition:opacity .25s}.nextBar.hid{opacity:0}
+.ctlBar button{font:inherit;color:var(--ink);min-width:calc(var(--u)*5.6);height:calc(var(--u)*5);border-radius:calc(var(--u)*.8);border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:calc(var(--u)*1.8);line-height:1}
+.ctlBar button small{font-size:calc(var(--u)*.95);color:var(--muted)}
 .ctlBar button:hover{background:rgba(255,255,255,.15)}
 .ctlBar .sep{width:1px;background:var(--line);margin:0 calc(var(--u)*.3)}
 #player.mouse{cursor:default}#player.nomouse{cursor:none}
+.digits b.z{color:rgba(255,255,255,.2);border-color:rgba(61,224,255,.25)}
+#toast,.osd{pointer-events:none}
 .nxMore{flex:none;display:flex;align-items:center;padding:0 calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:rgba(10,8,30,.7);border:1px solid var(--line);font-size:calc(var(--u)*1.6);font-weight:800}
 .dirs{grid-column:1/-1;display:flex;flex-direction:column;gap:calc(var(--u)*.7)}
 .dirRow{display:grid;grid-template-columns:1fr auto auto;gap:calc(var(--u)*1.2);align-items:center;padding:calc(var(--u)*.8) calc(var(--u)*1.2);border-radius:calc(var(--u)*.9);background:rgba(0,0,0,.28);border:1px solid var(--line);font-size:calc(var(--u)*1.6)}
@@ -484,7 +487,11 @@ function updatePrep(t, d){
 /* ---------- código digitado ---------- */
 let codeBuf = '', miniTimer = 0, lastLeft = 0;
 const isPlaying = () => !!(ST && (ST.current || ST.waiting));
-function digitsHTML(buf){ let h = ''; for (let i = 0; i < 5; i++) h += `<b class="${i < buf.length ? 'on' : i === buf.length ? 'cur' : ''}">${buf[i] ?? ''}</b>`; return h; }
+/* Os números entram pela direita (como calculadora): 1, 0, 0, 1 → 0 1 0 0 1. Zeros à esquerda aparecem apagados. */
+const full = b => b ? b.padStart(5, '0') : '';
+function digitsHTML(buf){ let h = ''; const off = 5 - buf.length;
+  for (let i = 0; i < 5; i++) { const typed = i >= off; h += `<b class="${typed ? 'on' : buf ? 'z' : ''}${i === 4 && !buf ? ' cur' : ''}">${typed ? buf[i - off] : buf ? '0' : ''}</b>`; }
+  return h; }
 function statusOf(code){
   const k = KIND.get(code);
   if (!k) return ['st-err', '✕ Sem vídeo na pasta'];
@@ -494,8 +501,9 @@ function statusOf(code){
 }
 function renderPreview(){
   const p = $('#preview');
-  if (codeBuf.length < 5) { p.innerHTML = `<div class="pHint">${codeBuf ? 'Continue digitando…' : `Ou aperte <kbd>${keyLabel(KEYS.search)}</kbd> para buscar pelo nome`}</div>`; return; }
-  const s = CAT.get(codeBuf), [cls, txt] = statusOf(codeBuf);
+  if (!codeBuf) { p.innerHTML = `<div class="pHint">Ou aperte <kbd>${keyLabel(KEYS.search)}</kbd> para buscar pelo nome</div>`; return; }
+  const code = full(codeBuf), s = CAT.get(code), [cls, txt] = statusOf(code);
+  if (!s && codeBuf.length < 5) { p.innerHTML = `<div class="pHint">Continue digitando…</div>`; return; }
   p.innerHTML = s ? `<div class="pTitle">${esc(s.title)}</div><div class="pArtist">${esc(s.artist)}</div>${s.start ? `<div class="pStart">“${esc(s.start)}…”</div>` : ''}<div class="pStatus ${cls}">${txt}</div>`
                   : `<div class="pTitle" style="color:var(--muted)">Código não está na lista</div><div class="pStatus ${cls}">${txt}</div>`;
 }
@@ -504,16 +512,16 @@ function renderCode(){
   const me = $('#miniEntry');
   if (isPlaying() && codeBuf) {
     me.classList.remove('hidden'); $('#miniDigits').innerHTML = digitsHTML(codeBuf);
-    const s = codeBuf.length === 5 ? CAT.get(codeBuf) : null, st = codeBuf.length === 5 ? statusOf(codeBuf) : null;
-    $('#miniInfo').innerHTML = codeBuf.length < 5 ? '<span style="color:var(--dim)">digitando…</span>' : `${esc(s?.title || 'Fora da lista')}<br><span class="${st[0]}" style="font-size:.8em">${st[1].replace(' — aperte Enter', '')}</span>`;
+    const code = full(codeBuf), s = CAT.get(code), st = statusOf(code);
+    $('#miniInfo').innerHTML = !s && codeBuf.length < 5 ? '<span style="color:var(--dim)">digitando…</span>' : `${esc(s?.title || 'Fora da lista')}<br><span class="${st[0]}" style="font-size:.8em">${st[1].replace(' — aperte Enter', '')}</span>`;
     clearTimeout(miniTimer); miniTimer = setTimeout(() => { codeBuf = ''; renderCode(); }, 9000);
   } else me.classList.add('hidden');
 }
 function renderKeypad(){
   if (overlay !== 'keypad') return;
   $('#kpDigits').innerHTML = digitsHTML(codeBuf);
-  const s = codeBuf.length === 5 ? CAT.get(codeBuf) : null, st = codeBuf.length === 5 ? statusOf(codeBuf) : null;
-  $('#kpInfo').innerHTML = codeBuf.length < 5 ? '<span style="color:var(--dim)">5 números</span>' : `${esc(s?.title || 'Fora da lista')}${s ? ` · <span style="color:var(--cyan)">${esc(s.artist)}</span>` : ''}<br><span class="${st[0]}" style="font-size:.85em">${st[1].replace(' — aperte Enter', '')}</span>`;
+  const code = full(codeBuf), s = codeBuf ? CAT.get(code) : null, st = statusOf(code);
+  $('#kpInfo').innerHTML = !codeBuf ? '<span style="color:var(--dim)">Digite o código (o 0 da frente é opcional)</span>' : !s && codeBuf.length < 5 ? '<span style="color:var(--dim)">digitando…</span>' : `${esc(s?.title || 'Fora da lista')}${s ? ` · <span style="color:var(--cyan)">${esc(s.artist)}</span>` : ''}<br><span class="${st[0]}" style="font-size:.85em">${st[1].replace(' — aperte Enter', '')}</span>`;
 }
 function openKeypad(){ openOverlay('keypad'); renderKeypad(); }
 $('#kp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; unlock();
@@ -767,9 +775,9 @@ function renderHints(){
 }
 $('#hints').addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) { unlock(); doAction(el.dataset.act); } });
 let ctlT = 0;
-function showCtl(){ const b = $('#ctlBar'), pl = $('#player'); b.classList.add('show'); $('#nowCard').classList.add('out'); pl.classList.add('mouse'); pl.classList.remove('nomouse');
-  clearTimeout(ctlT); ctlT = setTimeout(() => { if (!b.matches(':hover')) { b.classList.remove('show'); pl.classList.add('nomouse'); pl.classList.remove('mouse'); } else showCtl(); }, 3000); }
-$('#player').addEventListener('mousemove', showCtl);
+function showCtl(){ const b = $('#ctlBar'), pl = $('#player'); b.classList.add('show'); $('#nextBar').classList.add('hid'); pl.classList.add('mouse'); pl.classList.remove('nomouse');
+  clearTimeout(ctlT); ctlT = setTimeout(() => { if (!b.matches(':hover')) { b.classList.remove('show'); $('#nextBar').classList.remove('hid'); pl.classList.add('nomouse'); pl.classList.remove('mouse'); } else showCtl(); }, 3000); }
+document.addEventListener('mousemove', () => { if (!$('#player').classList.contains('hidden') && !overlay) showCtl(); });
 $('#player').addEventListener('click', e => { if (!e.target.closest('#ctlBar')) showCtl(); });
 $('#ctlBar').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { unlock(); doAction(b.dataset.act); showCtl(); } });
 function tick(){ $('#clock').textContent = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); }
