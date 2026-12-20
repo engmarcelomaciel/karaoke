@@ -184,7 +184,7 @@ Em **Configurações → Senha dos comandos no celular**, você pode criar uma s
 
 ## 7. Fila de reservas
 
-- O **topo da tela** mostra as **5 próximas** músicas com o nome de quem vai cantar. Quando há mais, aparece **+N**.
+- O **topo da tela** mostra as **3 próximas** músicas com o nome de quem vai cantar. Quando há mais, aparece **+N**.
 - **Fila justa** (ligada por padrão): **intercala os cantores**. Exemplo: se a Maria reserva 3 músicas seguidas e depois o Pedro reserva 1, o Pedro canta antes da 2ª da Maria.
 - **Intervalo entre músicas** (padrão 30 segundos): aparece "Prepare-se" com o nome da próxima pessoa e uma contagem regressiva.
   - **Espaço**, **Enter** ou **→** começam na hora.
