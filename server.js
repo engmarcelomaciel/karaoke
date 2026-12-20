@@ -28,7 +28,12 @@ if (!CFG.authSalt) CFG.authSalt = crypto.randomBytes(16).toString('hex');
 function saveCfg() { try { fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 2)); } catch (e) { log('Não consegui salvar a configuração:', e.message); } }
 let STATS = { total: 0, partial: 0, ...readJSON(STATS_FILE, {}) };
 function saveStats() { try { fs.writeFileSync(STATS_FILE, JSON.stringify(STATS)); } catch {} }
-const log = (...a) => console.log(new Date().toLocaleTimeString('pt-BR'), ...a);
+const LOG_FILE = path.join(BASE, 'karaoke-log.txt');
+const log = (...a) => {
+  const line = `${new Date().toISOString()} ${a.map(x => x instanceof Error ? x.stack || x.message : typeof x === 'object' ? JSON.stringify(x) : x).join(' ')}`;
+  console.log(new Date().toLocaleTimeString('pt-BR'), ...a);
+  try { const st = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0; if (st > 512 * 1024) fs.renameSync(LOG_FILE, LOG_FILE + '.old'); fs.appendFileSync(LOG_FILE, line + '\r\n'); } catch {}
+};
 
 /* ---------------- catálogo (Dados_Ct.Ini, Windows-1252) ---------------- */
 const CP1252 = { 0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
@@ -508,11 +513,25 @@ function tryApplyUpdate(force) {
   catch (e) { try { if (!fs.existsSync(exe) && fs.existsSync(old)) fs.renameSync(old, exe); } catch {} UPD = { ...UPD, state: 'error', msg: 'Não consegui instalar a atualização: ' + e.message }; log(UPD.msg); return; }
   log(`Instalando a versão ${UPD.readyVer} e reiniciando…`);
   toastAll(`Atualizando para a versão ${UPD.readyVer}…`, 'ok');
-  setTimeout(() => {
-    spawn('cmd', ['/c', 'start', '"Karaoke"', `"${exe}"`, '--restarted'], { detached: true, stdio: 'ignore', cwd: BASE, windowsVerbatimArguments: true }).unref();
+  setTimeout(() => relaunch(exe), 800);
+}
+function relaunch(exe) {
+  let done = false;
+  const finish = why => { if (done) return; done = true; log('Novo processo iniciado (' + why + '). Encerrando este.');
     server.close(); for (const c of clients) try { c.res.end(); } catch {}
-    setTimeout(() => process.exit(0), 300);
-  }, 800);
+    setTimeout(() => process.exit(0), 400); };
+  const direct = () => {
+    try { const ch = spawn(exe, ['--restarted'], { detached: true, stdio: 'ignore', cwd: BASE, windowsHide: false }); ch.unref(); ch.on('error', e => log('Falha ao iniciar direto:', e)); finish('direto'); }
+    catch (e) { log('Falha ao reiniciar:', e); UPD = { ...UPD, state: 'error', msg: 'Atualizado, mas não consegui reiniciar sozinho. Feche e abra o Karaoke.exe.' }; }
+  };
+  try {
+    const q = v => "'" + String(v).replace(/'/g, "''") + "'";
+    const ps = `Start-Process -FilePath ${q(exe)} -ArgumentList '--restarted' -WorkingDirectory ${q(BASE)}`;
+    const ch = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', ps], { detached: true, stdio: 'ignore', windowsHide: true });
+    ch.on('error', e => { log('PowerShell indisponível:', e.message); direct(); });
+    ch.on('exit', code => { if (code === 0) finish('powershell'); else { log('PowerShell saiu com código', code); direct(); } });
+    setTimeout(() => { if (!done) { log('PowerShell demorou; iniciando direto.'); direct(); } }, 8000);
+  } catch (e) { log('Erro no PowerShell:', e); direct(); }
 }
 function cleanupOld(n = 0) { if (!process.pkg) return; try { fs.rmSync(OLD_EXE(), { force: true }); fs.rmSync(NEW_EXE() + '.part', { force: true }); } catch { if (n < 10) setTimeout(() => cleanupOld(n + 1), 3000); } }
 
@@ -555,6 +574,7 @@ let listenTries = 0;
 server.on('error', e => {
   if (e.code === 'EADDRINUSE') {
     if (RESTARTED && listenTries++ < 20) { setTimeout(() => server.listen(CFG.port, '0.0.0.0'), 1000); return; }
+    if (RESTARTED) { log(`Porta ${CFG.port} ainda ocupada após atualizar — outra cópia já está rodando. Encerrando esta.`); setTimeout(() => process.exit(0), 300); return; }
     log(`A porta ${CFG.port} já está em uso — o karaokê provavelmente já está aberto. Abrindo a tela…`); openBrowser(); setTimeout(() => process.exit(0), 1500);
   } else { log('Erro no servidor:', e.message); }
 });
