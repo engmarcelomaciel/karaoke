@@ -1,6 +1,6 @@
 {
   "name": "karaoke",
-  "version": "1.12.3",
+  "version": "1.13.0",
   "description": "Karaokê local com fila, tom e controle pelo celular",
   "main": "server.js",
   "scripts": {
@@ -18,7 +18,8 @@
   "bin": "server.js",
   "pkg": {
     "assets": [
-      "public/**/*"
+      "public/**/*",
+      "catalogo/**/*"
     ],
     "outputPath": "dist"
   }

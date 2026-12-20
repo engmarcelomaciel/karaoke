@@ -18,7 +18,7 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
 const LEARN_MODE = process.argv.includes('--aprender'); // chamado pela tarefa agendada do Windows
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -71,7 +71,22 @@ function parseCatalog(text) {
    Os arquivos são lidos do mais antigo para o mais novo; o mais novo prevalece, e os campos vazios são completados pelos outros. */
 const INI_RE = /^dados[ _-]?ct.*\.ini$/i;
 let INI_LIST = [], INI_FROM_SCAN = new Set(), CAT_FILES = [];
-const EXTRA_DIR = path.join(BASE, 'catalogo-extra'), EXTRA_NAMES = ['Dados_Ct_RAF.ini'];
+const EXTRA_DIR = path.join(BASE, 'catalogo-extra'), EXTRA_NAMES = ['Dados_Ct_Karaoke.ini'];
+const BUNDLED_DIR = path.join(__dirname, 'catalogo'); // cópia que vem dentro do programa
+/* Na primeira vez (ou se algum arquivo sumiu), copia o catálogo e as versões do YouTube que vêm dentro do programa.
+   Depois eles são mantidos atualizados pelo GitHub. */
+function seedBundled() {
+  try {
+    fs.mkdirSync(EXTRA_DIR, { recursive: true });
+    let keep = EXTRA_NAMES; try { const l = fs.readFileSync(path.join(BUNDLED_DIR, 'lista.txt'), 'utf8').split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (l.length) keep = l; } catch {}
+    for (const f of fs.readdirSync(EXTRA_DIR)) if (/^dados[ _-]?ct.*\.ini$/i.test(f) && !keep.some(n => n.toLowerCase() === f.toLowerCase())) { fs.rmSync(path.join(EXTRA_DIR, f), { force: true }); log('Catálogo antigo removido:', f); }
+    for (const name of fs.readdirSync(BUNDLED_DIR)) {
+      if (!/^dados[ _-]?ct.*\.ini$|^youtube\.json$/i.test(name)) continue;
+      const dst = path.join(EXTRA_DIR, name);
+      if (!fs.existsSync(dst)) { fs.writeFileSync(dst, fs.readFileSync(path.join(BUNDLED_DIR, name))); log('Catálogo embutido copiado:', name); }
+    }
+  } catch (e) { log('Catálogo embutido:', e.message); }
+}
 const isExtra = f => path.resolve(f).toLowerCase().startsWith(path.resolve(EXTRA_DIR).toLowerCase() + path.sep);
 function refreshIniList() {
   const set = new Set();
@@ -80,7 +95,7 @@ function refreshIniList() {
   }
   for (const f of INI_FROM_SCAN) set.add(f);
   if (!set.size) findIni(BASE, 2).forEach(f => set.add(f));
-  for (const f of [...set]) if (isExtra(f)) set.delete(f);
+  for (const f of [...set]) if (isExtra(f) || path.resolve(f).toLowerCase().startsWith(path.resolve(BUNDLED_DIR).toLowerCase() + path.sep)) set.delete(f);
   if (CFG.extraCatalog !== false) findIni(EXTRA_DIR, 0).forEach(f => set.add(f)); // catálogo complementar baixado do GitHub
   INI_LIST = [...set].filter(f => { try { return fs.statSync(f).isFile(); } catch { return false; } });
 }
@@ -170,7 +185,7 @@ async function scanVideos() {
   if (iniChanged) { refreshIniList(); if (loadCatalog(false)) broadcastState(); }
   const changed = m.size !== FILES.size || [...m].some(([k, v]) => FILES.get(k)?.path !== v.path);
   FILES = m; lastScan = Date.now(); scanning = false;
-  if (changed || !filesV) {
+  if (changed || filesJSON === '{}') {
     filesV++;
     const v = [], r = [], o = [];
     for (const [c, f] of FILES) (f.kind === 'video' ? v : f.kind === 'rps' ? r : o).push(c);
@@ -269,8 +284,16 @@ const BAD_FILE = path.join(BASE, 'karaoke-naogostei.json');
 let BAD = { yt: {}, local: {}, ...readJSON(BAD_FILE, {}) };
 const saveBad = () => { try { fs.writeFileSync(BAD_FILE, JSON.stringify(BAD)); } catch {} };
 const badCounts = () => ({ yt: Object.keys(BAD.yt).length, local: Object.keys(BAD.local).length });
+/* Versões do YouTube compartilhadas (catalogo/youtube.json no GitHub): o que um karaokê aprende serve para todos */
+const SHARED_FILE = path.join(EXTRA_DIR, 'youtube.json');
+let SHARED = {};
+function loadShared() { SHARED = readJSON(SHARED_FILE, {}); filesV++; if (typeof broadcastState === 'function') try { broadcastState(); } catch {} return SHARED; }
+/* códigos que já têm versão do YouTube conhecida (aprendida aqui ou compartilhada): tocam mesmo sem chave */
+function ytKnownCodes() { const set = new Set(Object.keys(SHARED)); for (const [c, h] of Object.entries(YTC)) if (h && h.ids && h.ids.length) set.add(c); return [...set].join(','); }
+function sharedFor(code) { const v = SHARED[code]; if (!v) return null; const ids = String(v).split(',').filter(id => /^[\w-]{11}$/.test(id) && !BAD.yt[id]); return ids.length ? ids : null; }
 async function ytForCode(code) {
   const hit = YTC[code];
+  if (!(hit && hit.ids && hit.ids.length)) { const sh = sharedFor(code); if (sh) { const s0 = CAT.get(code); return { ids: sh.map(id => ({ id, title: s0 ? s0.title : '' })), shared: true }; } }
   if (hit && hit.ids) { const ok = hit.ids.filter(x => !BAD.yt[x.id]); if (ok.length !== hit.ids.length) { hit.ids = ok; saveYtc(); } }
   if (hit && hit.ids && hit.ids.length) return hit;
   const s = CAT.get(code); if (!s) return { error: `Código ${code} não encontrado` };
@@ -312,7 +335,7 @@ async function reserveLocal(rawCode, by, cid) {
   const code = String(rawCode || '').replace(/\D/g, '').slice(-5).padStart(5, '0');
   if (!/^\d{5}$/.test(code) || code === '00000') return { ok: false, msg: 'Código inválido' };
   const f = FILES.get(code), s = CAT.get(code);
-  if ((!f || f.kind === 'rps' || BAD.local[code]) && s && ytFallbackOn()) {
+  if ((!f || f.kind === 'rps' || BAD.local[code]) && s && (ytFallbackOn() || (CFG.ytFallback !== false && (sharedFor(code) || (YTC[code] && YTC[code].ids && YTC[code].ids.length))))) {
     const y = await ytForCode(code);
     if ((!y.ids || !y.ids.length) && f && f.kind !== 'rps') return reserveFile(code, f, s, by, cid); // sem outra opção: usa o vídeo da pasta mesmo
     if (!y.ids || !y.ids.length) return { ok: false, msg: y.error || 'Não foi possível buscar no YouTube' };
@@ -323,7 +346,7 @@ async function reserveLocal(rawCode, by, cid) {
     return { ok: true, msg: `Reservada pelo YouTube: ${code} · ${s.title}`, pos: posOf(it), id: it.id };
   }
   if (!f) return { ok: false, msg: s ? `Sem vídeo na pasta: ${code} · ${s.title}${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` : `Código ${code} não encontrado` };
-  if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — só toca no RPS${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` };
+  if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — não toca aqui${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` };
   return reserveFile(code, f, s, by, cid);
 }
 function reserveFile(code, f, s, by, cid) {
@@ -406,7 +429,7 @@ const saveLearn = () => { try { const { running, ...r } = LEARN; fs.writeFileSyn
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 function learnQueue() {
   const need = c => { const f = FILES.get(c); if (f && f.kind !== 'rps' && !BAD.local[c]) return false;
-    const h = YTC[c]; if (h && h.ids && h.ids.length) return false; if (h && h.none && Date.now() - h.at < 30 * 864e5) return false; return CAT.has(c); };
+    const h = YTC[c]; if (h && h.ids && h.ids.length) return false; if (sharedFor(c)) return false; if (h && h.none && Date.now() - h.at < 30 * 864e5) return false; return CAT.has(c); };
   const fav = new Set(); for (const r of Object.values(FAV)) for (const it of r.items || []) if (it.code && need(it.code)) fav.add(it.code);
   const rest = [...CAT.keys()].filter(c => !fav.has(c) && need(c)).sort((a, b) => b.localeCompare(a)); // favoritos primeiro, depois as mais novas
   return [...fav, ...rest];
@@ -430,9 +453,12 @@ async function learn(manual) {
   }
   LEARN = { ...LEARN, running: false, lastDay: today(), lastRun: Date.now(), learned: ok, tried, left: Math.max(0, list.length - ok),
     msg: `Aprendeu ${ok} de ${tried}${stop ? ' (' + stop + ')' : ''} · faltam ${Math.max(0, list.length - ok).toLocaleString('pt-BR')}` };
-  saveLearn(); log('Aprender: ' + LEARN.msg); return { ok: true, msg: LEARN.msg };
+  saveLearn(); log('Aprender: ' + LEARN.msg);
+  if (ok) { filesV++; broadcastState(); }
+  if (ok && CFG.githubToken) await shareYoutube();
+  return { ok: true, msg: LEARN.msg };
 }
-function learnStatus() { return { ...LEARN, used: usedToday(), quota: +CFG.quotaPerDay || 100, time: CFG.learnTime, reserve: +CFG.learnReserve || 0, cached: Object.values(YTC).filter(h => h.ids && h.ids.length).length, enabled: CFG.learn !== false, task: LEARN_TASK_ON }; }
+function learnStatus() { return { ...LEARN, shared: Object.keys(SHARED).length, share: SHARE, canShare: !!CFG.githubToken, used: usedToday(), quota: +CFG.quotaPerDay || 100, time: CFG.learnTime, reserve: +CFG.learnReserve || 0, cached: Object.values(YTC).filter(h => h.ids && h.ids.length).length, enabled: CFG.learn !== false, task: LEARN_TASK_ON }; }
 let LEARN_TASK_ON = null;
 const learnMinutes = () => { const m = /^(\d{1,2}):(\d{2})$/.exec(CFG.learnTime || ''); return m ? +m[1] * 60 + +m[2] : 23 * 60 + 30; };
 function psRun(script) {
@@ -458,7 +484,7 @@ async function setLearnTask(on) {
   const r = await psRun(script); await checkLearnTask(); log('Tarefa agendada', on ? 'criar' : 'remover', r.ok ? 'ok' : r.out);
   return { ok: r.ok, msg: r.ok ? (on ? `Tarefa agendada criada: todo dia às ${CFG.learnTime}` : 'Tarefa agendada removida') : 'Não consegui: ' + r.out.slice(0, 200) };
 }
-/* Catálogo complementar (RAF): baixado do GitHub de tempos em tempos, só substitui se mudou */
+/* Catálogo do programa: baixado do GitHub de tempos em tempos, só substitui se mudou */
 function getBuf(url) {
   return new Promise((res, rej) => {
     https.get(url, { headers: { 'User-Agent': 'Karaoke-Local/' + VERSION } }, r => {
@@ -474,6 +500,7 @@ async function syncExtraCatalog() {
     const l = (await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/lista.txt`)).toString('utf8').split(/\r?\n/).map(x => x.trim()).filter(x => /^dados[ _-]?ct[\w.-]*\.ini$/i.test(x));
     if (l.length) names = l;
   } catch {}
+  try { for (const f of fs.readdirSync(EXTRA_DIR)) if (/^dados[ _-]?ct.*\.ini$/i.test(f) && !names.some(n => n.toLowerCase() === f.toLowerCase())) { fs.rmSync(path.join(EXTRA_DIR, f), { force: true }); changed = true; log('Catálogo antigo removido:', f); } } catch {}
   for (const name of names) {
     try {
       const buf = await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/${name}`);
@@ -484,7 +511,49 @@ async function syncExtraCatalog() {
       log(`Catálogo complementar atualizado: ${name} (${buf.length} bytes)`);
     } catch (e) { log('Catálogo complementar:', name, e.message); }
   }
+  try {
+    const buf = await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/youtube.json`);
+    const j = JSON.parse(buf.toString('utf8'));
+    if (j && typeof j === 'object') { let old = null; try { old = fs.readFileSync(SHARED_FILE); } catch {}
+      if (!old || !old.equals(buf)) { fs.mkdirSync(EXTRA_DIR, { recursive: true }); fs.writeFileSync(SHARED_FILE, buf); loadShared(); log(`Versões do YouTube compartilhadas: ${Object.keys(SHARED).length}`); } }
+  } catch (e) { if (!/404/.test(e.message)) log('YouTube compartilhado:', e.message); }
   if (changed && loadCatalog(true)) { broadcastState(); toastAll('Catálogo atualizado com músicas novas', 'ok'); }
+}
+/* Dono do repositório: com um token do GitHub configurado, manda as versões que este karaokê aprendeu para o arquivo compartilhado. */
+let SHARE = { at: 0, msg: '' };
+function ghApi(method, url, body) {
+  return new Promise((res, rej) => {
+    const data = body ? Buffer.from(JSON.stringify(body)) : null;
+    const rq = https.request(url, { method, headers: { 'User-Agent': 'Karaoke-Local/' + VERSION, Accept: 'application/vnd.github.object+json', Authorization: 'Bearer ' + CFG.githubToken,
+      'X-GitHub-Api-Version': '2022-11-28', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) } }, r => {
+      let b = ''; r.setEncoding('utf8'); r.on('data', d => b += d);
+      r.on('end', () => { let j = {}; try { j = JSON.parse(b); } catch {} r.statusCode >= 400 ? rej(Object.assign(new Error(j.message || 'HTTP ' + r.statusCode), { status: r.statusCode })) : res(j); });
+    });
+    rq.on('error', rej); rq.setTimeout(30000, () => rq.destroy(new Error('tempo esgotado'))); if (data) rq.write(data); rq.end();
+  });
+}
+async function shareYoutube() {
+  if (!CFG.githubToken || !/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) return { ok: false, msg: 'Sem token do GitHub' };
+  const url = `https://api.github.com/repos/${CFG.updateRepo}/contents/catalogo/youtube.json`;
+  try {
+    let sha, remote = {};
+    try { const f = await ghApi('GET', url + '?ref=main'); sha = f.sha; if (f.content) remote = JSON.parse(Buffer.from(f.content, 'base64').toString('utf8'));
+      else if (f.download_url) remote = JSON.parse((await getBuf(f.download_url)).toString('utf8')); } catch (e) { if (e.status !== 404) throw e; }
+    const merged = { ...remote }; let added = 0;
+    for (const [code, h] of Object.entries(YTC)) {
+      if (!h || !h.ids || !h.ids.length) continue;
+      const v = h.ids.filter(x => !BAD.yt[x.id]).slice(0, 3).map(x => x.id).join(',');
+      if (v && merged[code] !== v) { if (!merged[code]) added++; merged[code] = v; }
+    }
+    for (const code of Object.keys(merged)) { const ids = String(merged[code]).split(',').filter(id => !BAD.yt[id]); if (ids.length) merged[code] = ids.join(','); else delete merged[code]; }
+    const sorted = {}; for (const k of Object.keys(merged).sort()) sorted[k] = merged[k];
+    const text = JSON.stringify(sorted).replace(/","/g, '",\n"');
+    if (JSON.stringify(sorted) === JSON.stringify(remote)) { SHARE = { at: Date.now(), msg: 'Nada novo para compartilhar' }; return { ok: true, msg: SHARE.msg }; }
+    await ghApi('PUT', url, { message: `YouTube compartilhado: ${Object.keys(sorted).length} músicas (+${added})`, content: Buffer.from(text).toString('base64'), branch: 'main', ...(sha ? { sha } : {}) });
+    fs.mkdirSync(EXTRA_DIR, { recursive: true }); fs.writeFileSync(SHARED_FILE, text); loadShared();
+    SHARE = { at: Date.now(), msg: `Compartilhadas ${Object.keys(sorted).length.toLocaleString('pt-BR')} músicas (+${added} novas)` }; log('YouTube compartilhado:', SHARE.msg);
+    return { ok: true, msg: SHARE.msg };
+  } catch (e) { SHARE = { at: Date.now(), msg: 'Não consegui compartilhar: ' + e.message }; log(SHARE.msg); return { ok: false, msg: SHARE.msg }; }
 }
 function command(cmd, arg) {
   switch (cmd) {
@@ -582,13 +651,13 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
         return res.end(gz ? catGz : catJSON);
       }
-      if (p === '/api/files') { if (Date.now() - lastScan > 120000) scanVideos(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(filesJSON); }
+      if (p === '/api/files') { if (Date.now() - lastScan > 120000) scanVideos(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); const o = JSON.parse(filesJSON); o.v = filesV; o.yt = ytKnownCodes(); return res.end(JSON.stringify(o)); }
       if (p === '/api/state') return json(res, publicState());
       if (p === '/api/qr.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(qrSvg(phoneUrl())); }
       if (p === '/api/fav') return json(res, { ok: true, items: favList(u.searchParams.get('name')) });
       if (p === '/api/yt') return json(res, await ytSearch(String(u.searchParams.get('q') || '').slice(0, 120)));
       if ((p === '/api/config' || p === '/api/browse') && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
-      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), learn: learnStatus(), bad: badCounts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
+      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', githubToken: CFG.githubToken ? '••••' + CFG.githubToken.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), learn: learnStatus(), bad: badCounts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
       if (p === '/api/browse') return json(res, await browse(u.searchParams.get('path') || '', u.searchParams.get('mode') || 'dir'));
       if (p.startsWith('/video/')) return serveVideo(req, res, p.slice(7, 12));
       if (p === '/api/events') {
@@ -608,7 +677,7 @@ const server = http.createServer(async (req, res) => {
         if (!a.ok) return json(res, { ok: false, msg: a.msg || 'Senha incorreta' }, 403);
         log('Desligado pelo celular (' + req.socket.remoteAddress + ')'); json(res, { ok: true }); setTimeout(quitAll, 300); return;
       }
-      if (['/api/config', '/api/rescan', '/api/update', '/api/quit', '/api/learn', '/api/naogostei-reset'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
+      if (['/api/config', '/api/rescan', '/api/update', '/api/quit', '/api/learn', '/api/naogostei-reset', '/api/share'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
       if (p === '/api/reserve') return json(res, await reserveLocal(b.code, b.by, b.cid));
@@ -629,6 +698,7 @@ const server = http.createServer(async (req, res) => {
         if (b.scheduled) { learn(false); return json(res, { ok: true }); }
         return json(res, { ok: true, learn: learnStatus() });
       }
+      if (p === '/api/share') return json(res, { ...(await shareYoutube()), learn: learnStatus() });
       if (p === '/api/naogostei-reset') { BAD = { yt: {}, local: {} }; saveBad(); return json(res, { ok: true, bad: badCounts() }); }
       if (p === '/api/ended') {
         if (S.current && S.current.id === b.id) {
@@ -662,6 +732,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
         if (typeof b.ytFallback === 'boolean') CFG.ytFallback = b.ytFallback;
         if (typeof b.learn === 'boolean') CFG.learn = b.learn;
+        if (typeof b.githubToken === 'string' && !b.githubToken.startsWith('••••')) CFG.githubToken = b.githubToken.trim();
         if (typeof b.learnTime === 'string' && /^\d{1,2}:\d{2}$/.test(b.learnTime) && b.learnTime !== CFG.learnTime) { CFG.learnTime = b.learnTime; if (LEARN_TASK_ON) setTimeout(() => setLearnTask(true), 500); } // muda o horário da tarefa do Windows também
         if (['auto', '16:9', '4:3', '21:9'].includes(b.screenFormat)) CFG.screenFormat = b.screenFormat;
         if (['contain', 'stretchOld', 'zoomOld', 'fill'].includes(b.videoFit)) CFG.videoFit = b.videoFit;
@@ -809,6 +880,8 @@ function openBrowser() {
   const ch = spawn(exe, args, { detached: true, stdio: 'ignore' }); ch.unref(); browserPid = ch.pid;
 }
 guessVideoDir();
+if (CFG.extraCatalog !== false) seedBundled();
+loadShared();
 loadCatalog(true);
 saveCfg();
 let listenTries = 0;
@@ -845,6 +918,7 @@ server.on('listening', async () => {
   setInterval(() => { if (loadCatalog(false)) broadcastState(); }, 30000);
   setInterval(() => scanVideos(), 300000);
   setTimeout(syncExtraCatalog, 20000); setInterval(syncExtraCatalog, 12 * 3600000);
+  if (CFG.githubToken) { setTimeout(shareYoutube, 90000); setInterval(shareYoutube, 12 * 3600000); }
   checkLearnTask();
   setInterval(() => { const d = new Date(); if (CFG.learn !== false && d.getHours() * 60 + d.getMinutes() >= learnMinutes() && LEARN.lastDay !== today()) learn(false); }, 60000);
   setInterval(() => { for (const c of clients) try { c.res.write(': ping\n\n'); } catch {} }, 20000);

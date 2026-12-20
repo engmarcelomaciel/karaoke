@@ -195,7 +195,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <div class="dirs" id="dirList"></div>
       <div class="row" style="grid-column:1/-1"><button class="btn sec sm" id="btnAddDir">+ Adicionar pasta</button></div>
       <label style="grid-column:1/-1">Catálogo Dados_Ct — arquivo ou pasta (todos os Dados_Ct encontrados, inclusive nas pastas das músicas, são juntados)
-        <div class="pickRow"><input type="text" id="cfCat" spellcheck="false" placeholder="ex.: C:\KARAOKÊ RPS\Catálogo\Dados_Ct.Ini"><button class="btn sec sm" id="btnPickCat">Procurar…</button></div></label>
+        <div class="pickRow"><input type="text" id="cfCat" spellcheck="false" placeholder="ex.: C:\Karaoke\Catalogo\Dados_Ct.Ini"><button class="btn sec sm" id="btnPickCat">Procurar…</button></div></label>
       <label style="grid-column:1/-1">Chave da API do YouTube (opcional, para buscar no YouTube)<input type="text" id="cfYt" spellcheck="false" placeholder="AIza…"></label>
       <label>Intervalo entre músicas (segundos, 0 = sem intervalo)<input type="number" id="cfGap" min="0" max="300" step="5"></label>
       <label>Senha dos comandos no celular (vazio = sem senha)<input type="text" id="cfPin" maxlength="20" spellcheck="false" autocomplete="off" placeholder="ex.: 1234"></label>
@@ -216,7 +216,11 @@ body.playing #toast{top:calc(var(--u)*26)}
         <p style="margin:0;font-size:calc(var(--u)*1.25);color:var(--muted)">A cota do YouTube zera às 04h (mar–nov) ou 05h (nov–mar) de Brasília. Escolha um horário em que o computador costuma estar ligado, de preferência depois do uso — por exemplo 23:30.</p>
         <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="learnInfo" style="flex:1 1 100%;color:var(--muted)"></span>
           <button class="btn sec sm" id="btnLearnNow">Aprender agora</button><button class="btn sec sm" id="btnLearnTask">Agendar no Windows às 23:30 (mesmo com o programa fechado)</button></div>
-        <label class="chk"><input type="checkbox" id="cfExtra"> Baixar o catálogo complementar (lançamentos RAF e músicas RPS que faltam no seu Dados_Ct) — os seus arquivos têm prioridade</label>
+        <label class="chk"><input type="checkbox" id="cfExtra"> Usar o catálogo do programa (já vem com mais de 37 mil músicas e é atualizado sozinho) — os Dados_Ct que você escolher têm prioridade</label>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:calc(var(--u)*1);align-items:end">
+          <label>Token do GitHub — só no computador do dono, para compartilhar com todos as versões do YouTube aprendidas aqui<input type="text" id="cfGh" spellcheck="false" autocomplete="off" placeholder="github_pat_… (deixe vazio nos outros computadores)" style="font:inherit;font-size:calc(var(--u)*1.5);color:var(--ink);padding:calc(var(--u)*.7) calc(var(--u)*1);border-radius:calc(var(--u)*.9);border:1px solid var(--line);background:rgba(0,0,0,.3);width:100%"></label>
+          <button class="btn sec sm" id="btnShare">Compartilhar agora</button></div>
+        <span id="shareInfo" style="color:var(--muted)"></span>
         <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="badInfo" style="flex:1;color:var(--muted)"></span><button class="btn sec sm" id="btnBadReset">Desfazer “não gostei”</button></div>
       </div>
       <h3>Teclas desta TV</h3>
@@ -287,7 +291,7 @@ const keyLabel = k => ({SPACE:'Espaço', ENTER:'Enter', ESC:'Esc', ARROWUP:'↑'
 let CAT = new Map(), NORM = null, KIND = new Map(), catV = -1, filesV = -1;
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 async function loadCatalog(){ const d = await (await fetch('/api/catalog')).json(); CAT = new Map(); for (const r of d.s) CAT.set(r[0], {code:r[0], artist:d.a[r[1]] || '', title:r[2] || '', start:r[3] || ''}); NORM = null; renderPreview(); }
-async function loadFiles(){ const d = await (await fetch('/api/files')).json(); KIND = new Map(); for (const [k, list] of [['video', d.video], ['rps', d.rps], ['other', d.other]]) for (const c of (list ? list.split(',') : [])) KIND.set(c, k); NORM = null; renderPreview(); }
+async function loadFiles(){ const d = await (await fetch('/api/files')).json(); YTSET = new Set(d.yt ? d.yt.split(',') : []); KIND = new Map(); for (const [k, list] of [['video', d.video], ['rps', d.rps], ['other', d.other]]) for (const c of (list ? list.split(',') : [])) KIND.set(c, k); NORM = null; renderPreview(); }
 
 /* ---------- estado vindo do servidor ---------- */
 let ST = null;
@@ -526,12 +530,13 @@ const full = b => b ? b.padStart(5, '0') : '';
 function digitsHTML(buf){ let h = ''; const off = 5 - buf.length;
   for (let i = 0; i < 5; i++) { const typed = i >= off; h += `<b class="${typed ? 'on' : buf ? 'z' : ''}${i === 4 && !buf ? ' cur' : ''}">${typed ? buf[i - off] : buf ? '0' : ''}</b>`; }
   return h; }
-const viaYt = code => (!KIND.get(code) || KIND.get(code) === 'rps') && CAT.has(code) && ST?.ytFallback;
+let YTSET = new Set();
+const viaYt = code => (!KIND.get(code) || KIND.get(code) === 'rps') && CAT.has(code) && (ST?.ytFallback || YTSET.has(code));
 function statusOf(code){
   const k = KIND.get(code);
   if (viaYt(code)) return ['st-ok', '▶ Vai tocar pelo YouTube — aperte Enter'];
   if (!k) return ['st-err', '✕ Sem vídeo na pasta'];
-  if (k === 'rps') return ['st-rps', '🔒 Arquivo .rps — só toca no RPS'];
+  if (k === 'rps') return ['st-rps', '🔒 Arquivo .rps protegido — não toca aqui'];
   if (k === 'other') return ['st-rps', '▶ Formato antigo, pode não tocar'];
   return ['st-ok', '▶ Pronta para tocar — aperte Enter'];
 }
@@ -653,15 +658,15 @@ async function openSetup(keepDraft){
   if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c); renderLearn(c.learn, c.bad);
   if (!keepDraft) { $('#cfScreen').value = c.screenFormat || 'auto'; $('#cfFit').value = c.videoFit || 'contain'; }
-  if (!keepDraft) $('#cfLearnTime').value = c.learnTime || '23:30';
+  if (!keepDraft) { $('#cfLearnTime').value = c.learnTime || '23:30'; $('#cfGh').value = c.githubToken || ''; }
   if (!keepDraft) { $('#cfLearn').checked = c.learn?.enabled !== false; $('#cfExtra').checked = c.extraCatalog !== false; }
   $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
-    + (c.catalogFiles || []).slice().reverse().map(f => f.extra ? `<br>· complementar (GitHub): ${esc(f.path.split(/[\\/]/).pop())} — ${f.songs.toLocaleString('pt-BR')} músicas, ${f.added.toLocaleString('pt-BR')} que faltavam no seu catálogo` : `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
+    + (c.catalogFiles || []).slice().reverse().map(f => f.extra ? `<br>· catálogo do programa — ${f.songs.toLocaleString('pt-BR')} músicas${f.added !== f.songs ? `, ${f.added.toLocaleString('pt-BR')} que não estão nos seus arquivos` : ''}` : `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, githubToken:$('#cfGh').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
@@ -672,6 +677,7 @@ $('#btnSave').onclick = saveSetup;
 function renderLearn(L, bad){
   if (L) { $('#learnInfo').textContent = `Buscas no YouTube hoje: ${L.used} de ~${L.quota} · ${L.cached.toLocaleString('pt-BR')} músicas já com versão guardada`
       + (L.running ? ' · aprendendo agora…' : L.lastRun ? ` · última vez ${new Date(L.lastRun).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}: ${L.msg}` : '');
+    $('#shareInfo').textContent = `Versões do YouTube compartilhadas por todos: ${(L.shared || 0).toLocaleString('pt-BR')} músicas` + (L.share?.msg ? ` · ${L.share.msg}` : '');
     const b = $('#btnLearnTask'); b.textContent = L.task ? 'Remover a tarefa agendada do Windows' : `Agendar no Windows às ${L.time} (mesmo com o programa fechado)`; b.dataset.on = L.task ? '1' : ''; }
   if (bad) $('#badInfo').textContent = bad.yt || bad.local ? `👎 Não gostei: ${bad.yt} versões do YouTube descartadas · ${bad.local} vídeos da pasta trocados pelo YouTube` : '👎 Nenhuma versão descartada (tecla X ou botão no celular durante a música)';
 }
@@ -679,6 +685,7 @@ let learnPoll = null;
 $('#btnLearnNow').onclick = async () => { const r = await api('/api/learn', {run:true}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn);
   clearInterval(learnPoll); learnPoll = setInterval(async () => { const x = await api('/api/learn', {}); renderLearn(x.learn); if (!x.learn.running) { clearInterval(learnPoll); toast(x.learn.msg, 'ok'); } }, 3000); };
 $('#btnLearnTask').onclick = async () => { const on = !$('#btnLearnTask').dataset.on; toast(on ? 'Criando a tarefa agendada…' : 'Removendo…'); const r = await api('/api/learn', {task:on}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn); };
+$('#btnShare').onclick = async () => { toast('Compartilhando…'); const r = await api('/api/share', {}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn); };
 $('#btnBadReset').onclick = async () => { const r = await api('/api/naogostei-reset', {}); renderLearn(null, r.bad); toast('Lista de “não gostei” zerada', 'ok'); };
 $('#btnAddDir').onclick = () => openBrowse('dir', '', p => { if (!draftDirs.includes(p)) draftDirs.push(p); renderDirs(); saveSetup(); });
 $('#btnPickCat').onclick = () => { const cur = $('#cfCat').value.trim(); openBrowse('file', cur ? cur.replace(/[\\/][^\\/]*\.ini$/i, '') : (draftDirs[0] || ''), p => { $('#cfCat').value = p; saveSetup(); }); };

@@ -54,7 +54,7 @@ Na página, clique no arquivo **`Karaoke-x.y.z.exe`**, onde x.y.z é o número d
    - **Não feche a janela preta** enquanto estiver usando. Pode deixá-la minimizada.
 4. Na tela do karaokê, aperte **`E`** para abrir as **Configurações** e faça o seguinte:
    - **Pastas das músicas:** clique em **"+ Adicionar pasta"** e escolha a pasta onde estão os vídeos. Pode ter várias pastas, e as subpastas também são lidas.
-   - **Catálogo Dados_Ct:** clique em **"Procurar…"** e escolha o arquivo `Dados_Ct.Ini` ou a pasta onde ele está. Se ele já estiver dentro da pasta das músicas, é encontrado sozinho.
+   - **Catálogo Dados_Ct (opcional):** o programa já vem com o catálogo. Só se você tiver um `Dados_Ct.Ini` próprio, clique em **"Procurar…"** e escolha o arquivo ou a pasta onde ele está. Se ele estiver dentro da pasta das músicas, é encontrado sozinho.
    - Clique em **Salvar**.
 5. Pronto! Digite o **código da música** e aperte **Enter**.
 
@@ -76,20 +76,19 @@ O **número no nome do arquivo** é o código da música:
 
 - **Formatos que tocam:** `mp4`, `m4v`, `webm`, `mov`, `mkv`, `ogv`.
 - **Formatos que não tocam no navegador:** `avi`, `mpg`, `wmv`, `vob` e outros. Eles aparecem como "formato não suportado". Converta para MP4 se quiser usar.
-- **Arquivos `.rps`** são protegidos pelo fabricante e **não tocam** aqui. Se o YouTube estiver ativado, essas músicas tocam pela versão do YouTube (veja a [seção 8](#8-youtube)).
+- **Arquivos `.rps`** são protegidos e **não tocam** aqui. Essas músicas podem tocar pela versão do YouTube (veja a [seção 8](#8-youtube)).
 
 ### Catálogo (`Dados_Ct.Ini`)
 
-É o arquivo que diz o **nome da música, o artista e o começo da letra** de cada código. É o mesmo padrão usado pelos aparelhos RAF e pelo Karaokê RPS.
+É o arquivo que diz o **nome da música e o artista** de cada código, e às vezes o começo da letra.
+
+- **O programa já vem com um catálogo de mais de 37 mil músicas**, que é atualizado sozinho pelo GitHub. Não precisa ter nenhum arquivo para começar.
+- Se você tiver um `Dados_Ct.Ini` próprio, escolha em Configurações: **o seu tem prioridade** sobre o do programa.
 
 - **Pode ter vários `Dados_Ct*.Ini`**, nas pastas das músicas e nas subpastas. O programa junta todos.
   - Quando o mesmo código aparece em mais de um arquivo, **vale o arquivo mais novo**.
   - Os campos vazios são completados com os dos outros arquivos.
 - Se você trocar ou atualizar o arquivo, o programa **percebe sozinho** em até 30 segundos. Não precisa reiniciar.
-- **Catálogos complementares:** o programa baixa sozinho, do GitHub, listas extras com músicas que costumam faltar:
-  - lançamentos novos da **RAF**;
-  - músicas internacionais do **RPS**.
-  - Os **seus** arquivos sempre têm prioridade sobre esses. Dá para desligar em Configurações.
 
 ---
 
@@ -197,6 +196,12 @@ Com uma **chave da API do YouTube**, o karaokê consegue:
   - Basta digitar o código normalmente: ele procura a versão karaokê sozinho;
   - e **guarda** a versão encontrada, para não gastar a cota de novo na próxima vez.
 
+### Versões compartilhadas (funcionam sem chave)
+
+O programa já vem com uma lista de **versões do YouTube já encontradas**, que cresce com o tempo. As músicas dessa lista **tocam pelo YouTube mesmo sem chave** e sem gastar cota. Elas aparecem com a etiqueta **YouTube** na busca.
+
+A chave só é necessária para **buscar** no YouTube e para tocar músicas que ainda não estão na lista.
+
 ### Como conseguir a chave (grátis)
 
 1. Acesse **[console.cloud.google.com](https://console.cloud.google.com/)** com uma conta Google.
@@ -255,7 +260,8 @@ A versão ruim é **descartada para sempre** e o karaokê toca outra. Para desfa
 | **Formato da tela** | *Tela inteira* (padrão), *16:9* (TV Full HD/4K), *4:3* (TV antiga) ou *21:9* (ultra-wide). Útil para **simular a TV** num monitor diferente. Muda na hora. |
 | **Vídeos antigos (4:3)** | *Proporção original* (faixas pretas), *Esticar os antigos*, *Ampliar os antigos* (corta um pouco, sem distorcer) ou *Esticar todos*. Vale para os vídeos da pasta. |
 | Aprender sozinho | Veja a [seção 8](#8-youtube) |
-| Catálogo complementar | Baixa as listas extras RAF/RPS do GitHub |
+| Usar o catálogo do programa | Catálogo de mais de 37 mil músicas que vem com o programa e se atualiza sozinho |
+| Token do GitHub | Só no computador do dono: compartilha com todos as versões do YouTube aprendidas ali |
 | Atualizar automaticamente | Veja a [seção 10](#10-atualização-automática) |
 | Teclas desta TV | Clique na tecla e aperte a nova |
 
@@ -275,13 +281,13 @@ Ficam na mesma pasta do `.exe`. Se você copiar a pasta inteira para outro compu
 
 | Arquivo | Conteúdo |
 |---|---|
-| `karaoke-config.json` | Configurações |
+| `karaoke-config.json` | Configurações (inclui as chaves; não mande este arquivo para outras pessoas) |
 | `karaoke-youtube.json` | Versões do YouTube já encontradas para cada código |
 | `karaoke-favoritos.json` | Favoritos de cada pessoa |
 | `karaoke-naogostei.json` | Versões descartadas com 👎 |
 | `karaoke-stats.json` | Contadores de músicas tocadas |
 | `karaoke-aprender.json`, `karaoke-cota.json` | Controle do "aprender sozinho" e das buscas do dia |
-| `catalogo-extra\` | Catálogos complementares baixados do GitHub |
+| `catalogo-extra\` | Catálogo do programa e versões do YouTube compartilhadas (atualizados pelo GitHub) |
 | `karaoke-log.txt` | Registro do que aconteceu, útil quando algo dá errado |
 
 ---
@@ -320,8 +326,9 @@ Ficam na mesma pasta do `.exe`. Se você copiar a pasta inteira para outro compu
   - eventos em tempo real (SSE);
   - YouTube e atualização automática.
 - `src/tv.html`, `src/m.html`, `src/base.css`: telas da TV e do celular. O `build.sh` monta tudo em `public/`.
-- `catalogo/`: catálogos complementares baixados pelo programa.
-  - `lista.txt` diz quais arquivos baixar.
+- `catalogo/`: catálogo e versões do YouTube compartilhadas. Vão dentro do `.exe` e são baixados de novo pelo programa quando mudam.
+  - `lista.txt` diz quais arquivos de catálogo baixar.
+  - `youtube.json` tem as versões compartilhadas (código → vídeos).
   - Mudanças aqui **não** exigem versão nova.
 
 **Publicar uma versão nova**

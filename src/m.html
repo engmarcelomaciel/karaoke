@@ -272,7 +272,7 @@ $('#recent').addEventListener('click', e => { const b = e.target.closest('button
 /* catálogo */
 let CAT = new Map(), NORM = null, KIND = new Map(), catV = -1, filesV = -1, ST = null;
 async function loadCatalog(){ const d = await (await fetch('/api/catalog')).json(); CAT = new Map(); for (const r of d.s) CAT.set(r[0], {code:r[0], artist:d.a[r[1]] || '', title:r[2] || '', start:r[3] || ''}); NORM = null; renderPrev(); if (view === 'search') doSearch(); }
-async function loadFiles(){ const d = await (await fetch('/api/files')).json(); KIND = new Map(); for (const [k, l] of [['video', d.video], ['rps', d.rps], ['other', d.other]]) for (const c of (l ? l.split(',') : [])) KIND.set(c, k); NORM = null; renderPrev(); }
+async function loadFiles(){ const d = await (await fetch('/api/files')).json(); YTSET = new Set(d.yt ? d.yt.split(',') : []); KIND = new Map(); for (const [k, l] of [['video', d.video], ['rps', d.rps], ['other', d.other]]) for (const c of (l ? l.split(',') : [])) KIND.set(c, k); NORM = null; renderPrev(); }
 
 /* estado */
 function connect(){
@@ -329,8 +329,9 @@ const full = b => b ? b.padStart(5, '0') : '';
 function renderDigits(){ let h = ''; const off = 5 - buf.length;
   for (let i = 0; i < 5; i++) { const typed = i >= off; h += `<b class="${typed ? 'on' : buf ? 'z' : ''}${i === 4 && !buf ? ' cur' : ''}">${typed ? buf[i - off] : buf ? '0' : ''}</b>`; }
   $('#digits').innerHTML = h; renderPrev(); }
-const viaYt = code => (!KIND.get(code) || KIND.get(code) === 'rps') && CAT.has(code) && ST?.ytFallback;
-function status(code){ const k = KIND.get(code); if (viaYt(code)) return ['st-ok', '▶ Vai tocar pelo YouTube']; return !k ? ['st-err', '✕ Sem vídeo na pasta'] : k === 'rps' ? ['st-rps', '🔒 .rps — só toca no RPS'] : k === 'other' ? ['st-rps', '▶ Formato antigo, pode não tocar'] : ['st-ok', '▶ Disponível']; }
+let YTSET = new Set();
+const viaYt = code => (!KIND.get(code) || KIND.get(code) === 'rps') && CAT.has(code) && (ST?.ytFallback || YTSET.has(code));
+function status(code){ const k = KIND.get(code); if (viaYt(code)) return ['st-ok', '▶ Vai tocar pelo YouTube']; return !k ? ['st-err', '✕ Sem vídeo na pasta'] : k === 'rps' ? ['st-rps', '🔒 .rps protegido — não toca aqui'] : k === 'other' ? ['st-rps', '▶ Formato antigo, pode não tocar'] : ['st-ok', '▶ Disponível']; }
 function renderPrev(){
   const p = $('#prev');
   if (!buf) { p.innerHTML = `<div class="h">Digite o código (o 0 da frente é opcional)</div>`; return; }

@@ -1,2 +1,1 @@
-Dados_Ct_RAF.ini
-Dados_Ct_RPS.ini
+Dados_Ct_Karaoke.ini
