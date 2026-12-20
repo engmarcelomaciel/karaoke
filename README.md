@@ -1,11 +1,334 @@
-# Karaokê
+# 🎤 Karaokê
 
-Player de karaokê local para Windows: tela da TV com fila, mudança de tom e controle pelo celular (QR Code), com busca no catálogo `Dados_Ct.Ini` e no YouTube.
+Karaokê para Windows com visual moderno. Funciona no computador ligado à TV:
 
-- `server.js` — servidor (vídeos por código, catálogo, fila, SSE, YouTube, atualização automática)
-- `src/tv.html`, `src/m.html`, `src/base.css` — telas da TV e do celular (`build.sh` monta em `public/`)
+- **toca os vídeos de karaokê da sua pasta** pelo código da música (00001 a 99999);
+- **tem fila de reservas**, e as pessoas escolhem as músicas **pelo celular** lendo um QR Code na tela;
+- **muda o tom** da música (mais grave ou mais agudo);
+- quando a música não está na pasta, pode **tocar a versão karaokê do YouTube**.
 
-## Como publicar uma versão nova
-1. Aumente `version` em `package.json` (ex.: 1.1.0 → 1.2.0).
-2. Faça push em `main`. O GitHub Actions gera o `Karaoke.exe` e publica a release `v1.2.0`.
-3. Os computadores com o karaokê baixam a versão nova sozinhos e instalam quando a fila terminar.
+Não precisa instalar nada além do próprio programa.
+
+---
+
+## Sumário
+
+1. [Baixar](#1-baixar)
+2. [Primeiro uso, passo a passo](#2-primeiro-uso-passo-a-passo)
+3. [Como os vídeos e o catálogo funcionam](#3-como-os-vídeos-e-o-catálogo-funcionam)
+4. [Usando na TV com o teclado](#4-usando-na-tv-com-o-teclado)
+5. [Usando na TV só com o mouse](#5-usando-na-tv-só-com-o-mouse)
+6. [Usando pelo celular](#6-usando-pelo-celular)
+7. [Fila de reservas](#7-fila-de-reservas)
+8. [YouTube](#8-youtube)
+9. [Configurações (tecla E)](#9-configurações-tecla-e)
+10. [Atualização automática](#10-atualização-automática)
+11. [Arquivos que o programa cria](#11-arquivos-que-o-programa-cria)
+12. [Problemas comuns](#12-problemas-comuns)
+13. [Para desenvolvedores](#13-para-desenvolvedores)
+
+---
+
+## 1. Baixar
+
+👉 **[Baixar a versão mais nova](https://github.com/engmarcelomaciel/karaoke/releases/latest)**
+
+Na página, clique no arquivo **`Karaoke-x.y.z.exe`**, onde x.y.z é o número da versão.
+
+**Requisitos**
+
+- Windows 10 ou 11 (64 bits).
+- **Google Chrome** ou **Microsoft Edge** instalado. O Edge já vem no Windows.
+- Para usar pelo celular, o celular precisa estar **na mesma rede Wi-Fi** que o computador.
+- Para usar o YouTube, precisa de internet.
+
+---
+
+## 2. Primeiro uso, passo a passo
+
+1. **Crie uma pasta para o programa**, por exemplo `C:\Karaoke`, e coloque o `.exe` dentro dela. O programa guarda as configurações nessa mesma pasta.
+2. **Dê dois cliques no `.exe`.**
+   - Se aparecer **"O Windows protegeu o computador"**, clique em **Mais informações** e depois em **Executar assim mesmo**. O aviso aparece porque o programa não tem assinatura digital paga.
+   - Se o **Firewall do Windows** perguntar, clique em **Permitir acesso** (marque "Redes privadas"). Sem isso, o celular não consegue se conectar.
+3. Abre uma **janela preta** (o servidor) e, em seguida, a **tela do karaokê em tela cheia**.
+   - **Não feche a janela preta** enquanto estiver usando. Pode deixá-la minimizada.
+4. Na tela do karaokê, aperte **`E`** para abrir as **Configurações** e faça o seguinte:
+   - **Pastas das músicas:** clique em **"+ Adicionar pasta"** e escolha a pasta onde estão os vídeos. Pode ter várias pastas, e as subpastas também são lidas.
+   - **Catálogo Dados_Ct:** clique em **"Procurar…"** e escolha o arquivo `Dados_Ct.Ini` ou a pasta onde ele está. Se ele já estiver dentro da pasta das músicas, é encontrado sozinho.
+   - Clique em **Salvar**.
+5. Pronto! Digite o **código da música** e aperte **Enter**.
+
+> Dica: a janela do karaokê é aberta numa cópia separada do Chrome/Edge, que não mexe no seu navegador normal. Para sair da tela cheia, aperte `F`. Para fechar o karaokê, aperte `F12`.
+
+---
+
+## 3. Como os vídeos e o catálogo funcionam
+
+### Vídeos
+
+O **número no nome do arquivo** é o código da música:
+
+```
+00001.mp4   → código 00001
+01234.mp4   → código 01234
+17460.mp4   → código 17460
+```
+
+- **Formatos que tocam:** `mp4`, `m4v`, `webm`, `mov`, `mkv`, `ogv`.
+- **Formatos que não tocam no navegador:** `avi`, `mpg`, `wmv`, `vob` e outros. Eles aparecem como "formato não suportado". Converta para MP4 se quiser usar.
+- **Arquivos `.rps`** são protegidos pelo fabricante e **não tocam** aqui. Se o YouTube estiver ativado, essas músicas tocam pela versão do YouTube (veja a [seção 8](#8-youtube)).
+
+### Catálogo (`Dados_Ct.Ini`)
+
+É o arquivo que diz o **nome da música, o artista e o começo da letra** de cada código. É o mesmo padrão usado pelos aparelhos RAF e pelo Karaokê RPS.
+
+- **Pode ter vários `Dados_Ct*.Ini`**, nas pastas das músicas e nas subpastas. O programa junta todos.
+  - Quando o mesmo código aparece em mais de um arquivo, **vale o arquivo mais novo**.
+  - Os campos vazios são completados com os dos outros arquivos.
+- Se você trocar ou atualizar o arquivo, o programa **percebe sozinho** em até 30 segundos. Não precisa reiniciar.
+- **Catálogos complementares:** o programa baixa sozinho, do GitHub, listas extras com músicas que costumam faltar:
+  - lançamentos novos da **RAF**;
+  - músicas internacionais do **RPS**.
+  - Os **seus** arquivos sempre têm prioridade sobre esses. Dá para desligar em Configurações.
+
+---
+
+## 4. Usando na TV com o teclado
+
+### Reservar uma música
+
+- **Pelo código:** digite os números e aperte **Enter**.
+  - A digitação funciona como numa calculadora: o número entra pela direita.
+  - Não precisa digitar os zeros da frente: `1001` vira `01001`.
+- **Pelo nome:** comece a **digitar o nome da música ou do artista**, ou aperte **`B`**.
+  - Use **↑ ↓** para escolher e **Enter** para reservar.
+  - **Tab** troca onde procurar: *músicas com vídeo na pasta* → *catálogo inteiro* → *YouTube*.
+  - Durante uma música, a busca aparece **pequena, no alto da tela**, para não tapar a letra.
+
+### Teclas
+
+| Tecla | O que faz |
+|---|---|
+| `0`–`9` | Digita o código da música |
+| `Enter` | Reserva o código digitado / começa a tocar a fila |
+| `U` | Limpa o código digitado |
+| `Q` | Pula a música que está tocando (parado: tira a última reserva da fila) |
+| `Espaço` | Pausa / continua |
+| `→` | Próxima música |
+| `←` | Volta ao início da música |
+| `←` `←` (duas vezes rápido) | Volta para a música anterior |
+| `↑` / `↓` | Tom + (mais agudo) / Tom − (mais grave) |
+| `M` / `N` | Volume + / Volume − |
+| `X` (duas vezes) | Troca a versão do YouTube por outra (só em música do YouTube) |
+| `B` | Buscar pelo nome |
+| `F10` | Contadores (músicas tocadas) |
+| `E` | Configurações |
+| `F` | Entra / sai da tela cheia |
+| `Esc` | Para a música / fecha janelas |
+| `F12` | Fechar o karaokê (pede confirmação) |
+
+> As letras que são atalho (`B`, `E`, `F`, `M`, `N`, `Q`, `U`, `X`) não abrem a busca ao serem digitadas. Para buscar um nome que começa com uma delas, aperte `B` antes.
+>
+> **Todas as teclas podem ser trocadas** em Configurações → *Teclas desta TV*.
+
+---
+
+## 5. Usando na TV só com o mouse
+
+- **Mexa o mouse durante a música** e aparece uma **barra de controles no alto da tela**. São estes os botões:
+  - início, pausa, próxima;
+  - volume −/+, tom −/+;
+  - 🔍 buscar, 🔢 reservar pelo código (teclado numérico na tela);
+  - ⏹ parar, ⏻ fechar;
+  - 👎 trocar versão, que só aparece em música do YouTube.
+- **Na tela inicial**, as dicas do rodapé também são clicáveis.
+- **Dois cliques** em qualquer lugar entram ou saem da tela cheia.
+
+---
+
+## 6. Usando pelo celular
+
+1. Aponte a câmera do celular para o **QR Code** que fica no canto superior direito da TV.
+2. Abre uma página no navegador do celular. Não precisa instalar app.
+3. Preencha **"Seu nome"** no alto. É assim que a TV mostra quem vai cantar.
+
+### O que dá para fazer no celular
+
+- **Código:** teclado numérico para reservar pelo código.
+- **Buscar:** procura no catálogo inteiro pelo nome, artista ou trecho da letra. Cada música mostra uma etiqueta:
+  - 🟢 **Na pasta**: tem vídeo e toca normal;
+  - 🔴 **YouTube**: vai tocar pelo YouTube;
+  - **só .rps** / **sem vídeo**: não toca, a não ser que o YouTube esteja ativado.
+- **Favoritos (☆):** toque na estrela para guardar a música.
+  - Os favoritos ficam ligados ao **seu nome**: em outro celular, com o mesmo nome, eles aparecem de novo.
+- **YouTube:** busca direto no YouTube ou aceita um **link colado**.
+- **Fila:** mostra a fila inteira.
+  - Você pode **tirar as suas próprias reservas** (✕).
+- **Cantor:** marque **"Eu"** para cantar você mesmo, ou escreva o nome de outra pessoa. Os nomes usados recentemente ficam guardados.
+- **Controles:** início, pausa, pular, volume e tom. Em música do YouTube aparece também 👎 *trocar*.
+
+### Senha dos comandos
+
+Em **Configurações → Senha dos comandos no celular**, você pode criar uma senha, por exemplo `1234`.
+
+- **Com senha:** qualquer pessoa **reserva** músicas, mas só quem digitar a senha no celular consegue **pausar, pular, mudar volume e tom, reorganizar a fila e desligar**.
+- Quem tem a senha também consegue **organizar a fila** (▲▼, mandar para o topo, remover) e **desligar o karaokê** (⏻). Para desligar, a senha é pedida de novo.
+- **Sem senha:** todo mundo controla tudo, mas ninguém consegue desligar o karaokê pelo celular.
+- **Segurança:** depois de 5 senhas erradas, o celular fica bloqueado por 1 minuto.
+
+---
+
+## 7. Fila de reservas
+
+- O **topo da tela** mostra as **5 próximas** músicas com o nome de quem vai cantar. Quando há mais, aparece **+N**.
+- **Fila justa** (ligada por padrão): **intercala os cantores**. Exemplo: se a Maria reserva 3 músicas seguidas e depois o Pedro reserva 1, o Pedro canta antes da 2ª da Maria.
+- **Intervalo entre músicas** (padrão 30 segundos): aparece "Prepare-se" com o nome da próxima pessoa e uma contagem regressiva.
+  - **Espaço**, **Enter** ou **→** começam na hora.
+  - Para tirar o intervalo, coloque **0** em Configurações.
+
+---
+
+## 8. YouTube
+
+Com uma **chave da API do YouTube**, o karaokê consegue:
+
+- **buscar** músicas no YouTube (TV e celular);
+- **tocar pelo YouTube** os códigos do catálogo que **não têm vídeo na pasta** (ou só têm `.rps`).
+  - Basta digitar o código normalmente: ele procura a versão karaokê sozinho;
+  - e **guarda** a versão encontrada, para não gastar a cota de novo na próxima vez.
+
+### Como conseguir a chave (grátis)
+
+1. Acesse **[console.cloud.google.com](https://console.cloud.google.com/)** com uma conta Google.
+2. Crie um **projeto** (qualquer nome, por exemplo "Karaoke").
+3. Abra o menu **APIs e serviços → Biblioteca**, procure **YouTube Data API v3** e clique em **Ativar**.
+4. Vá em **APIs e serviços → Credenciais → Criar credenciais → Chave de API**.
+5. Copie a chave (começa com `AIza…`).
+6. No karaokê, aperte **`E`**, cole a chave em **"Chave da API do YouTube"** e clique em **Salvar**.
+
+> Recomendado: em "Restringir chave", limite a chave à **YouTube Data API v3**.
+
+### Cota (limite diário)
+
+- O Google libera cerca de **100 buscas por dia** em cada chave. O limite vale para **buscas**, não para músicas tocadas.
+  - Uma música que já foi encontrada uma vez **não gasta mais nada**.
+  - Um link colado também **não gasta**.
+- A cota **renova todo dia às 04h** (de março a novembro) **ou 05h** (de novembro a março), horário de Brasília.
+- **Cada pessoa deve usar a própria chave.** Se duas instalações usarem a mesma chave, elas dividem as 100 buscas.
+
+### Aprender sozinho
+
+Em **Configurações → YouTube: aprender sozinho**, o karaokê usa a **sobra da cota do dia** para já deixar prontas as versões do YouTube das músicas sem vídeo na pasta:
+
+- **Ordem:** primeiro os favoritos do pessoal, depois as músicas mais novas.
+- **Horário:** você escolhe (padrão **23:30**). Escolha um horário em que o computador costuma estar ligado, de preferência depois do uso.
+- **Reserva:** ele conta as buscas já feitas no dia e **sempre deixa 20 de reserva**. Assim, nunca deixa você sem busca.
+- **Com o programa aberto,** ele faz isso sozinho no horário.
+- **"Agendar no Windows"** cria uma tarefa no Agendador de Tarefas que roda **mesmo com o programa fechado**, desde que o computador esteja ligado nesse horário.
+- **"Aprender agora"** roda na hora.
+
+### Versão ruim? Troque
+
+Às vezes a versão do YouTube encontrada é ruim. Durante a música, use **👎 trocar versão**:
+
+- na TV: tecla `X` duas vezes, ou o botão na barra do mouse;
+- no celular: botão *trocar*.
+
+A versão ruim é **descartada para sempre** e o karaokê toca outra. Para desfazer, use **Configurações → Desfazer "não gostei"**.
+
+---
+
+## 9. Configurações (tecla E)
+
+| Opção | Para que serve |
+|---|---|
+| Nome na tela | O nome que aparece no alto da tela inicial |
+| Volume inicial | Volume ao abrir o programa |
+| Pastas das músicas | Onde estão os vídeos (várias pastas; as subpastas também são lidas) |
+| Catálogo Dados_Ct | Arquivo ou pasta do catálogo |
+| Chave da API do YouTube | Veja a [seção 8](#8-youtube) |
+| Intervalo entre músicas | Segundos de "Prepare-se" entre uma música e outra (0 = sem intervalo) |
+| Senha dos comandos no celular | Veja a [seção 6](#6-usando-pelo-celular) |
+| Voltar o tom ao normal | Cada música começa no tom original |
+| Fila justa | Intercala os cantores |
+| Tocar pelo YouTube | Códigos sem vídeo (ou só `.rps`) tocam pela versão do YouTube |
+| **Formato da tela** | *Tela inteira* (padrão), *16:9* (TV Full HD/4K), *4:3* (TV antiga) ou *21:9* (ultra-wide). Útil para **simular a TV** num monitor diferente. Muda na hora. |
+| **Vídeos antigos (4:3)** | *Proporção original* (faixas pretas), *Esticar os antigos*, *Ampliar os antigos* (corta um pouco, sem distorcer) ou *Esticar todos*. Vale para os vídeos da pasta. |
+| Aprender sozinho | Veja a [seção 8](#8-youtube) |
+| Catálogo complementar | Baixa as listas extras RAF/RPS do GitHub |
+| Atualizar automaticamente | Veja a [seção 10](#10-atualização-automática) |
+| Teclas desta TV | Clique na tecla e aperte a nova |
+
+---
+
+## 10. Atualização automática
+
+- O programa verifica se há versão nova **a cada 6 horas**. Também dá para verificar na hora em Configurações → **"Procurar atualização"**.
+- Quando há versão nova, ele **baixa sozinho** e **instala quando não tiver música tocando nem fila**. Depois, reinicia sozinho.
+- A versão instalada aparece no canto inferior direito da tela inicial.
+
+---
+
+## 11. Arquivos que o programa cria
+
+Ficam na mesma pasta do `.exe`. Se você copiar a pasta inteira para outro computador, leva tudo junto.
+
+| Arquivo | Conteúdo |
+|---|---|
+| `karaoke-config.json` | Configurações |
+| `karaoke-youtube.json` | Versões do YouTube já encontradas para cada código |
+| `karaoke-favoritos.json` | Favoritos de cada pessoa |
+| `karaoke-naogostei.json` | Versões descartadas com 👎 |
+| `karaoke-stats.json` | Contadores de músicas tocadas |
+| `karaoke-aprender.json`, `karaoke-cota.json` | Controle do "aprender sozinho" e das buscas do dia |
+| `catalogo-extra\` | Catálogos complementares baixados do GitHub |
+| `karaoke-log.txt` | Registro do que aconteceu, útil quando algo dá errado |
+
+---
+
+## 12. Problemas comuns
+
+**O celular não abre a página do QR Code**
+- Confira se o celular está **no mesmo Wi-Fi** do computador. Redes de visitantes costumam bloquear isso.
+- O Firewall do Windows precisa ter **permitido** o programa: Painel de Controle → Firewall → *Permitir um aplicativo* → marque o Karaoke em **Particular**.
+- Em computadores com várias placas de rede, o endereço do QR pode estar errado. Ele pode ser trocado no arquivo de configuração (`lanIp`).
+
+**A tela ficou "sem conexão"**
+- A janela preta foi fechada. Abra o `.exe` de novo.
+
+**O vídeo não toca / "formato não suportado"**
+- O arquivo está em AVI, MPG, WMV etc. Converta para MP4.
+
+**A música diz "só .rps" ou "sem vídeo"**
+- Ative o YouTube (seção 8) para ela tocar pela versão do YouTube.
+
+**Busca do YouTube diz que a cota acabou**
+- A cota renova às 04h/05h. Até lá, as músicas já encontradas antes continuam tocando normalmente.
+
+**Abriu duas vezes**
+- Se o programa já estiver aberto, abrir o `.exe` de novo só traz a tela de volta.
+
+**Para mandar um problema**
+- Envie o arquivo `karaoke-log.txt`.
+
+---
+
+## 13. Para desenvolvedores
+
+- `server.js`: servidor Node.js, sem dependências além de `qrcode-generator`. Cuida de:
+  - vídeos por código, catálogo e fila;
+  - eventos em tempo real (SSE);
+  - YouTube e atualização automática.
+- `src/tv.html`, `src/m.html`, `src/base.css`: telas da TV e do celular. O `build.sh` monta tudo em `public/`.
+- `catalogo/`: catálogos complementares baixados pelo programa.
+  - `lista.txt` diz quais arquivos baixar.
+  - Mudanças aqui **não** exigem versão nova.
+
+**Publicar uma versão nova**
+
+1. Aumente `version` em `package.json`.
+2. Faça push em `main`.
+3. O GitHub Actions gera o `Karaoke-x.y.z.exe` e publica a release `vx.y.z`.
+4. As instalações se atualizam sozinhas.
+
+Rodar localmente: `npm ci && bash build.sh && node server.js`, depois abra `http://localhost:8080/`.
