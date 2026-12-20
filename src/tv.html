@@ -58,6 +58,25 @@ body.playing #toast{top:calc(var(--u)*26)}
 @keyframes beat{50%{transform:scale(1.08)}}
 .inter .hint{font-size:calc(var(--u)*1.9);color:var(--muted);margin-top:calc(var(--u)*.8)}
 .verTag{position:fixed;right:calc(var(--u)*1.6);bottom:calc(var(--u)*1);font-size:calc(var(--u)*1.15);color:var(--dim);z-index:1;letter-spacing:.04em}
+.hints .hint{cursor:pointer;padding:calc(var(--u)*.3) calc(var(--u)*.6);border-radius:calc(var(--u)*.8);transition:background .15s}
+.hints .hint:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.hints kbd{cursor:pointer}.hints kbd:hover{border-color:var(--cyan);color:var(--cyan)}
+#digits{cursor:pointer}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*1)}
+#kpDigits b{width:calc(var(--u)*6.4);height:calc(var(--u)*8);font-size:calc(var(--u)*5.4);border-radius:calc(var(--u)*1.1)}
+.xBtn{font:inherit;font-size:calc(var(--u)*2.2);color:var(--muted);background:none;border:1px solid var(--line);border-radius:calc(var(--u)*.8);width:calc(var(--u)*4.4);height:calc(var(--u)*4.4);cursor:pointer}
+.xBtn:hover{color:var(--ink);border-color:var(--ink)}
+.kp button{font:inherit;font-size:calc(var(--u)*3);font-weight:700;color:var(--ink);height:calc(var(--u)*5.8);border-radius:calc(var(--u)*1.4);border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer}
+.kp button:hover{background:rgba(255,255,255,.14)}
+.kp .go{background:linear-gradient(135deg,var(--pink),var(--violet));border:0;font-size:calc(var(--u)*2.4)}
+.ctlBar{position:absolute;left:50%;bottom:calc(var(--u)*2.4);transform:translate(-50%,calc(var(--u)*3));opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;z-index:6;
+  display:flex;gap:calc(var(--u)*.8);padding:calc(var(--u)*1);border-radius:calc(var(--u)*1.6);background:rgba(10,8,30,.82);border:1px solid var(--line);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ctlBar.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.ctlBar button{font:inherit;color:var(--ink);min-width:calc(var(--u)*7.4);height:calc(var(--u)*6.4);border-radius:calc(var(--u)*1);border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:calc(var(--u)*2.2);line-height:1}
+.ctlBar button small{font-size:calc(var(--u)*1.1);color:var(--muted)}
+.ctlBar button:hover{background:rgba(255,255,255,.15)}
+.ctlBar .sep{width:1px;background:var(--line);margin:0 calc(var(--u)*.3)}
+#player.mouse{cursor:default}#player.nomouse{cursor:none}
 .nxMore{flex:none;display:flex;align-items:center;padding:0 calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:rgba(10,8,30,.7);border:1px solid var(--line);font-size:calc(var(--u)*1.6);font-weight:800}
 .dirs{grid-column:1/-1;display:flex;flex-direction:column;gap:calc(var(--u)*.7)}
 .dirRow{display:grid;grid-template-columns:1fr auto auto;gap:calc(var(--u)*1.2);align-items:center;padding:calc(var(--u)*.8) calc(var(--u)*1.2);border-radius:calc(var(--u)*.9);background:rgba(0,0,0,.28);border:1px solid var(--line);font-size:calc(var(--u)*1.6)}
@@ -136,6 +155,14 @@ body.playing #toast{top:calc(var(--u)*26)}
   <div class="qrMini" id="qrMini"><img id="qrImg2" alt="QR Code para reservar pelo celular"></div>
   <div class="miniEntry glass hidden" id="miniEntry"><div class="lbl">Reservar</div><div class="digits" id="miniDigits"></div><div class="mi" id="miniInfo"></div></div>
   <div class="pauseIcon hidden" id="pauseIcon"><div>PAUSA</div></div>
+  <div class="ctlBar" id="ctlBar">
+    <button data-act="restart">⏮<small>início</small></button><button data-act="pause">⏯<small>pausa</small></button><button data-act="next">⏭<small>próxima</small></button>
+    <span class="sep"></span>
+    <button data-act="volDown">🔉<small>vol −</small></button><button data-act="volUp">🔊<small>vol +</small></button>
+    <button data-act="tomDown">♭<small>tom −</small></button><button data-act="tomUp">♯<small>tom +</small></button>
+    <span class="sep"></span>
+    <button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
+  </div>
 </div>
 <div class="osd" id="osd"></div>
 
@@ -189,6 +216,19 @@ body.playing #toast{top:calc(var(--u)*26)}
     <h2 id="bTitle">Escolher pasta <small><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir/escolher · <kbd>⌫</kbd> voltar · <kbd>Esc</kbd> cancelar</small></h2>
     <div class="bPath" id="bPath"></div>
     <ul class="bList" id="bList"></ul>
+  </div>
+</div>
+
+<div class="overlay hidden" id="keypadOv">
+  <div class="panel glass" style="max-width:calc(var(--u)*56);align-items:stretch">
+    <h2>Digite o código <button class="xBtn" id="kpClose" title="Fechar">✕</button></h2>
+    <div class="digits" id="kpDigits" style="justify-content:center"></div>
+    <div class="mi" id="kpInfo" style="text-align:center;min-height:2.6em;font-size:calc(var(--u)*1.8)"></div>
+    <div class="kp" id="kp">
+      <button>1</button><button>2</button><button>3</button><button data-k="del">⌫</button>
+      <button>4</button><button>5</button><button>6</button><button>0</button>
+      <button>7</button><button>8</button><button>9</button><button data-k="go" class="go">Reservar</button>
+    </div>
   </div>
 </div>
 
@@ -469,6 +509,20 @@ function renderCode(){
     clearTimeout(miniTimer); miniTimer = setTimeout(() => { codeBuf = ''; renderCode(); }, 9000);
   } else me.classList.add('hidden');
 }
+function renderKeypad(){
+  if (overlay !== 'keypad') return;
+  $('#kpDigits').innerHTML = digitsHTML(codeBuf);
+  const s = codeBuf.length === 5 ? CAT.get(codeBuf) : null, st = codeBuf.length === 5 ? statusOf(codeBuf) : null;
+  $('#kpInfo').innerHTML = codeBuf.length < 5 ? '<span style="color:var(--dim)">5 números</span>' : `${esc(s?.title || 'Fora da lista')}${s ? ` · <span style="color:var(--cyan)">${esc(s.artist)}</span>` : ''}<br><span class="${st[0]}" style="font-size:.85em">${st[1].replace(' — aperte Enter', '')}</span>`;
+}
+function openKeypad(){ openOverlay('keypad'); renderKeypad(); }
+$('#kp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; unlock();
+  if (b.dataset.k === 'del') { codeBuf = codeBuf.slice(0, -1); renderCode(); }
+  else if (b.dataset.k === 'go') { if (codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } }
+  else typeDigit(b.textContent);
+  renderKeypad(); });
+$('#kpClose').onclick = () => closeOverlay();
+$('#digits').addEventListener('click', () => { unlock(); openKeypad(); });
 function typeDigit(d){ if (codeBuf.length >= 5) codeBuf = ''; codeBuf += d; sfx('key'); renderCode(); }
 function shakeDigits(){ for (const el of [$('#digits'), $('#miniDigits')]) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
 async function reserveCode(code){
@@ -655,6 +709,10 @@ document.addEventListener('keydown', async e => {
     else if (k === 'ENTER') { e.preventDefault(); if (src === 'youtube' && $('#searchInput').value.trim() !== ytQuery) ytSearch(); else reserveSel(); }
     return;
   }
+  if (overlay === 'keypad') { const d0 = digitOf(e); e.preventDefault();
+    if (d0 !== null) typeDigit(d0); else if (k === 'BACKSPACE') { codeBuf = codeBuf.slice(0, -1); renderCode(); }
+    else if (k === 'ENTER' && codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } else if (k === 'ESC') closeOverlay();
+    renderKeypad(); return; }
   if (overlay === 'quit') { e.preventDefault(); if (k === 'ENTER' || k === K.quit) doQuit(); else if (k === 'ESC') closeOverlay(); return; }
   if (overlay === 'setup') { if (k === 'ESC') { e.preventDefault(); closeOverlay(); } return; }
   if (overlay === 'stats') { e.preventDefault();
@@ -667,7 +725,11 @@ document.addEventListener('keydown', async e => {
   const act = Object.keys(K).find(id => K[id] === k) || (k === '+' ? 'tomUp' : k === '-' ? 'tomDown' : null);
   if (!act) return;
   e.preventDefault();
+  doAction(act);
+});
+function doAction(act){
   switch (act) {
+    case 'keypad': openKeypad(); break;
     case 'confirm': if (codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } else if (ST?.waiting) cmd('go'); else if (!isPlaying() && ST?.queue.length) cmd('play'); break;
     case 'clear': codeBuf = ''; renderCode(); break;
     case 'next': if (ST?.waiting) cmd('go'); else if (ST?.current) cmd('skip'); else if (ST?.queue.length) cmd('play'); break;
@@ -690,14 +752,26 @@ document.addEventListener('keydown', async e => {
     case 'quit': openOverlay('quit'); break;
     case 'exit': if (isPlaying()) { cmd('stop'); toast(ST.queue.length ? 'Parado. Enter continua a fila.' : 'Parado.'); } else if (codeBuf) { codeBuf = ''; renderCode(); } break;
   }
-});
-document.addEventListener('dblclick', toggleFullscreen);
+}
+document.addEventListener('dblclick', e => { if (!e.target.closest('button,kbd,.hints,.ctlBar,.panel,#digits')) toggleFullscreen(); });
 
 function renderHints(){
-  const K = KEYS, h = [['0–9', 'Código'], [K.confirm, 'Tocar / reservar'], [K.search, 'Buscar'], [K.tomUp + ' ' + K.tomDown, 'Tom'],
-    [K.volUp + ' ' + K.volDown, 'Volume'], [K.pause, 'Pausar'], [K.restart, 'Reiniciar (2× anterior)'], [K.next, 'Próxima'], [K.exit, 'Parar'], [K.setup, 'Config.']];
-  $('#hints').innerHTML = h.map(([k, l]) => `<span>${String(k).split(' ').filter(Boolean).map(x => `<kbd>${keyLabel(x)}</kbd>`).join('')} ${l}</span>`).join('');
+  const K = KEYS;
+  // [[tecla, ação], ...], rótulo, ação do rótulo
+  const h = [[[['0–9', 'keypad']], 'Código', 'keypad'], [[[K.confirm, 'confirm']], 'Tocar / reservar', 'confirm'], [[[K.search, 'search']], 'Buscar', 'search'],
+    [[[K.tomUp, 'tomUp'], [K.tomDown, 'tomDown']], 'Tom'], [[[K.volUp, 'volUp'], [K.volDown, 'volDown']], 'Volume'],
+    [[[K.pause, 'pause']], 'Pausar', 'pause'], [[[K.restart, 'restart']], 'Reiniciar (2× anterior)', 'restart'], [[[K.next, 'next']], 'Próxima', 'next'],
+    [[[K.exit, 'exit']], 'Parar', 'exit'], [[[K.setup, 'setup']], 'Config.', 'setup'], [[[K.quit, 'quit']], 'Fechar', 'quit']];
+  $('#hints').innerHTML = h.filter(([keys]) => keys.every(([k]) => k)).map(([keys, l, la]) =>
+    `<span class="hint"${la ? ` data-act="${la}"` : ''}>${keys.map(([k, a]) => `<kbd data-act="${a}">${keyLabel(k)}</kbd>`).join('')} ${l}</span>`).join('');
 }
+$('#hints').addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) { unlock(); doAction(el.dataset.act); } });
+let ctlT = 0;
+function showCtl(){ const b = $('#ctlBar'), pl = $('#player'); b.classList.add('show'); $('#nowCard').classList.add('out'); pl.classList.add('mouse'); pl.classList.remove('nomouse');
+  clearTimeout(ctlT); ctlT = setTimeout(() => { if (!b.matches(':hover')) { b.classList.remove('show'); pl.classList.add('nomouse'); pl.classList.remove('mouse'); } else showCtl(); }, 3000); }
+$('#player').addEventListener('mousemove', showCtl);
+$('#player').addEventListener('click', e => { if (!e.target.closest('#ctlBar')) showCtl(); });
+$('#ctlBar').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { unlock(); doAction(b.dataset.act); showCtl(); } });
 function tick(){ $('#clock').textContent = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); }
 renderHints(); renderQueue(); renderCode(); tick(); setInterval(tick, 10000);
 initAudio().then(connect);
