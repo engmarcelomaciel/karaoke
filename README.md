@@ -123,6 +123,7 @@ O **número no nome do arquivo** é o código da música:
 | `End` | Tira a última reserva da fila |
 | `F2` | Configurações |
 | `F3` | Buscar pelo nome |
+| `F4` | 🎲 Música aleatória (sorteia e coloca na fila) |
 | `F9` (duas vezes) | Troca a versão do YouTube por outra (só em música do YouTube) |
 | `F10` | Contadores (músicas tocadas) |
 | `F11` | Entra / sai da tela cheia |
@@ -138,7 +139,7 @@ O **número no nome do arquivo** é o código da música:
 - **Mexa o mouse durante a música** e aparece uma **barra de controles no alto da tela**. São estes os botões:
   - início, pausa, próxima;
   - volume −/+, tom −/+;
-  - 🔍 buscar, 🔢 reservar pelo código (teclado numérico na tela);
+  - 🔍 buscar, 🎲 música aleatória, 🔢 reservar pelo código (teclado numérico na tela);
   - ⏹ parar, ⏻ fechar;
   - 👎 trocar versão, que só aparece em música do YouTube.
 - **Na tela inicial**, as dicas do rodapé também são clicáveis.
@@ -160,6 +161,7 @@ O **número no nome do arquivo** é o código da música:
   - 🟢 **Na pasta**: tem vídeo e toca normal;
   - 🔴 **YouTube**: vai tocar pelo YouTube;
   - **só .rps** / **sem vídeo**: não toca, a não ser que o YouTube esteja ativado.
+- **🎲 Aleatória:** sorteia uma música e coloca na fila com o seu nome.
 - **🎧 Prévia:** toque em *prévia* para ouvir a música no próprio celular antes de reservar. Toca o vídeo da pasta ou a versão do YouTube, e dá para reservar dali mesmo.
 - **Favoritos (☆):** toque na estrela para guardar a música.
   - Os favoritos ficam ligados ao **seu nome**: em outro celular, com o mesmo nome, eles aparecem de novo.
@@ -187,6 +189,14 @@ Em **Configurações → Senha dos comandos no celular**, você pode criar uma s
 - **Intervalo entre músicas** (padrão 30 segundos): aparece "Prepare-se" com o nome da próxima pessoa e uma contagem regressiva.
   - **Espaço**, **Enter** ou **→** começam na hora.
   - Para tirar o intervalo, coloque **0** em Configurações.
+
+---
+
+### Música aleatória 🎲
+
+Tecla `F4`, botão 🎲 na barra do mouse ou botão "🎲 Aleatória" no celular. O programa sorteia uma música e coloca na fila:
+- só sorteia entre as que **tocam de verdade**: com vídeo na pasta ou com versão do YouTube já conhecida, sem gastar cota;
+- não repete as que já estão na fila nem as que tocaram há pouco.
 
 ---
 

@@ -355,6 +355,18 @@ function reserveFile(code, f, s, by, cid) {
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
   return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it), id: it.id };
 }
+/* música aleatória: só entre as que tocam sem gastar cota (vídeo na pasta ou versão do YouTube já conhecida) */
+async function reserveRandom(by, cid) {
+  const recent = new Set([...HISTORY.map(h => h.code), ...S.queue.map(q => q.code), S.current?.code].filter(Boolean));
+  const pool = [];
+  for (const [c, f] of FILES) if (f.kind === 'video' && CAT.has(c) && !BAD.local[c] && !recent.has(c)) pool.push(c);
+  if (CFG.ytFallback !== false) { const known = new Set(Object.keys(SHARED)); for (const [c, h] of Object.entries(YTC)) if (h && h.ids && h.ids.length) known.add(c);
+    for (const c of known) if (CAT.has(c) && !recent.has(c) && !(FILES.get(c)?.kind === 'video')) pool.push(c); }
+  if (!pool.length) return { ok: false, msg: 'Não há músicas disponíveis para sortear' };
+  const code = pool[crypto.randomInt(pool.length)];
+  const r = await reserveLocal(code, String(by || '').trim() || '🎲 Aleatória', cid);
+  if (r.ok) r.msg = '🎲 ' + r.msg; return { ...r, code };
+}
 function ytIdFrom(s) {
   s = String(s || '').trim();
   if (/^[\w-]{11}$/.test(s)) return s;
@@ -720,6 +732,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
       if (p === '/api/reserve') return json(res, await reserveLocal(b.code, b.by, b.cid));
+      if (p === '/api/random') return json(res, await reserveRandom(b.by, b.cid));
       if (p === '/api/fav') return json(res, favOp(b));
       if (p === '/api/remove-own') {
         const i = S.queue.findIndex(q => q.id === b.id);

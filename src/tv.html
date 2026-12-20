@@ -165,7 +165,7 @@ body.playing #toast{top:calc(var(--u)*26)}
     <button data-act="tomDown">♭<small>tom −</small></button><button data-act="tomUp">♯<small>tom +</small></button>
     <span class="sep"></span>
     <button data-act="dislike" id="ctlDislike" class="hidden">👎<small>trocar versão</small></button>
-    <button data-act="search">🔍<small>buscar</small></button><button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
+    <button data-act="search">🔍<small>buscar</small></button><button data-act="random">🎲<small>aleatória</small></button><button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
   </div>
 </div>
 <div class="osd" id="osd"></div>
@@ -289,9 +289,9 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
   ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Trocar versão do YouTube'],
-  ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
+  ['search','Buscar por nome'],['random','Música aleatória'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
 // nenhuma letra é atalho: letras sempre começam a busca pelo nome
-const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'DELETE',cancel:'END',pause:'SPACE',volUp:'PAGEUP',volDown:'PAGEDOWN',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'F9',search:'F3',stats:'F10',setup:'F2',fullscreen:'F11',exit:'ESC',quit:'F12'};
+const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'DELETE',cancel:'END',pause:'SPACE',volUp:'PAGEUP',volDown:'PAGEDOWN',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'F9',search:'F3',random:'F4',stats:'F10',setup:'F2',fullscreen:'F11',exit:'ESC',quit:'F12'};
 const isLetter = k => /^\p{L}$/u.test(k || '');
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
 for (const a in KEYS) if (isLetter(KEYS[a]) || !(a in DEFKEYS)) KEYS[a] = DEFKEYS[a]; // teclas antigas em letras voltam para o padrão novo
@@ -871,6 +871,7 @@ function doAction(act){
     case 'tomDown': cmd('tomDown'); break;
     case 'dislike': if (ST?.current?.type === 'yt') openVersions(); break; // só para música do YouTube
     case 'search': openSearch(); break;
+    case 'random': api('/api/random', {}).then(r => { sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); }); break;
     case 'stats': openStats(); break;
     case 'setup': openSetup(); break;
     case 'fullscreen': toggleFullscreen(); break;
@@ -883,7 +884,7 @@ document.addEventListener('dblclick', e => { if (!e.target.closest('button,kbd,.
 function renderHints(){
   const K = KEYS;
   // [[tecla, ação], ...], rótulo, ação do rótulo
-  const h = [[[['0–9', 'keypad']], 'Código', 'keypad'], [[[K.confirm, 'confirm']], 'Tocar / reservar', 'confirm'], [[[K.search, 'search']], 'Buscar', 'search'],
+  const h = [[[['0–9', 'keypad']], 'Código', 'keypad'], [[[K.confirm, 'confirm']], 'Tocar / reservar', 'confirm'], [[[K.search, 'search']], 'Buscar', 'search'], [[[K.random, 'random']], 'Aleatória', 'random'],
     [[[K.tomUp, 'tomUp'], [K.tomDown, 'tomDown']], 'Tom'], [[[K.volUp, 'volUp'], [K.volDown, 'volDown']], 'Volume'],
     [[[K.pause, 'pause']], 'Pausar', 'pause'], [[[K.restart, 'restart']], 'Reiniciar (2× anterior)', 'restart'], [[[K.next, 'next']], 'Próxima', 'next'],
     [[[K.exit, 'exit']], 'Parar', 'exit'], [[[K.setup, 'setup']], 'Config.', 'setup'], [[[K.quit, 'quit']], 'Fechar', 'quit']];

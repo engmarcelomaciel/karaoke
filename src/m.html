@@ -157,7 +157,7 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
 
   <div class="view hidden" id="v-search">
     <div class="search"><input id="q" type="search" placeholder="Música, artista ou trecho da letra" autocomplete="off" enterkeyhint="search"></div>
-    <div class="meta"><span id="sCount">Digite para buscar</span><button class="chip on" id="onlyAvail">Só as que tocam</button></div>
+    <div class="meta"><span id="sCount">Digite para buscar</span><span style="display:flex;gap:6px"><button class="chip" id="rndBtn">🎲 Aleatória</button><button class="chip on" id="onlyAvail">Só as que tocam</button></span></div>
     <ul class="list" id="sList"></ul>
     <div id="sYt" class="hidden" style="margin-top:12px"><button class="btn sec" style="width:100%" id="toYt">Procurar no YouTube ▸</button></div>
   </div>
@@ -412,6 +412,7 @@ function doSearch(){
   $('#toYt').textContent = `Procurar “${raw}” no YouTube ▸`;
 }
 $('#q').addEventListener('input', () => { clearTimeout(sTimer); sTimer = setTimeout(doSearch, 150); });
+$('#rndBtn').addEventListener('click', async () => { vib(); if (!singerOk()) return; const r = await api('/api/random', {by:by(), cid:CID}); if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
 $('#onlyAvail').addEventListener('click', e => { onlyAvail = !onlyAvail; e.target.classList.toggle('on', onlyAvail); e.target.textContent = onlyAvail ? 'Só as que tocam' : 'Catálogo inteiro'; doSearch(); });
 $('#sList').addEventListener('click', async e => { const li = e.target.closest('li[data-c]'); if (!li) return; vib();
   if (!singerOk()) return;
