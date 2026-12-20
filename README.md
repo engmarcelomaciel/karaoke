@@ -103,7 +103,8 @@ O **número no nome do arquivo** é o código da música:
   - Use **↑ ↓** para escolher e **Enter** para reservar. As músicas que tocam aparecem primeiro.
   - **Se a música não estiver no catálogo**, ele procura **no YouTube sozinho** quando você para de digitar. Isso precisa da chave do YouTube, veja a [seção 8](#8-youtube). A última linha da lista também tem sempre **"Procurar no YouTube"**.
   - Dá para **colar um link do YouTube** (Ctrl+V) e apertar Enter.
-  - **Tab** troca onde procurar: *catálogo inteiro* → *só com vídeo na pasta* → *YouTube*.
+  - **Tab** troca onde procurar: *catálogo inteiro* → *⭐ favoritos* → *só com vídeo na pasta* → *YouTube*.
+  - Clique na **☆** de qualquer resultado para guardar nos favoritos.
   - Durante uma música, a busca aparece **pequena, no alto da tela**, para não tapar a letra.
 
 ### Teclas
@@ -124,6 +125,8 @@ O **número no nome do arquivo** é o código da música:
 | `F2` | Configurações |
 | `F3` | Buscar pelo nome |
 | `F4` | 🎲 Música aleatória (sorteia e coloca na fila) |
+| `F6` | ⭐ Abrir os favoritos |
+| `F7` | ⭐ Favoritar / desfavoritar a música que está tocando |
 | `F9` (duas vezes) | Troca a versão do YouTube por outra (só em música do YouTube) |
 | `F10` | Contadores (músicas tocadas) |
 | `F11` | Entra / sai da tela cheia |
@@ -139,7 +142,7 @@ O **número no nome do arquivo** é o código da música:
 - **Mexa o mouse durante a música** e aparece uma **barra de controles no alto da tela**. São estes os botões:
   - início, pausa, próxima;
   - volume −/+, tom −/+;
-  - 🔍 buscar, 🎲 música aleatória, 🔢 reservar pelo código (teclado numérico na tela);
+  - ☆ favoritar a música atual, 🔍 buscar, 🎲 música aleatória, 🔢 reservar pelo código (teclado numérico na tela);
   - ⏹ parar, ⏻ fechar;
   - 👎 trocar versão, que só aparece em música do YouTube.
 - **Na tela inicial**, as dicas do rodapé também são clicáveis.
@@ -268,6 +271,7 @@ Para desfazer os descartes, use **Configurações → Desfazer "não gostei"**.
 | Opção | Para que serve |
 |---|---|
 | Nome na tela | O nome que aparece no alto da tela inicial |
+| Nome para os favoritos desta TV | De quem são os favoritos da TV. Use o mesmo nome do celular para ter a mesma lista nos dois |
 | Volume inicial | Volume ao abrir o programa |
 | Pastas das músicas | Onde estão os vídeos (várias pastas; as subpastas também são lidas) |
 | Catálogo Dados_Ct | Arquivo ou pasta do catálogo |

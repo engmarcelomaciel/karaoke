@@ -18,7 +18,7 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
 const LEARN_MODE = process.argv.includes('--aprender'); // chamado pela tarefa agendada do Windows
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', tvName: 'TV', learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -229,7 +229,7 @@ function publicState() {
   const pub = it => it && (({ owner, ...rest }) => rest)(it);
   return { type: 'state', queue: S.queue.map(pub), current: pub(S.current), paused: S.paused, stopped: S.stopped,
     waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
-    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), screenFormat: CFG.screenFormat, videoFit: CFG.videoFit, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
+    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), tvName: CFG.tvName || 'TV', screenFormat: CFG.screenFormat, videoFit: CFG.videoFit, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
 const clients = new Set();
 function send(res, obj) { try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {} }
@@ -789,6 +789,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
         if (typeof b.ytFallback === 'boolean') CFG.ytFallback = b.ytFallback;
         if (typeof b.learn === 'boolean') CFG.learn = b.learn;
+        if (typeof b.tvName === 'string') CFG.tvName = b.tvName.trim().slice(0, 24) || 'TV';
         if (typeof b.githubToken === 'string' && !b.githubToken.startsWith('••••')) CFG.githubToken = b.githubToken.trim();
         if (typeof b.learnTime === 'string' && /^\d{1,2}:\d{2}$/.test(b.learnTime) && b.learnTime !== CFG.learnTime) { CFG.learnTime = b.learnTime; if (LEARN_TASK_ON) setTimeout(() => setLearnTask(true), 500); } // muda o horário da tarefa do Windows também
         if (['auto', '16:9', '4:3', '21:9'].includes(b.screenFormat)) CFG.screenFormat = b.screenFormat;

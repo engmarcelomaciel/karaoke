@@ -165,7 +165,7 @@ body.playing #toast{top:calc(var(--u)*26)}
     <button data-act="tomDown">♭<small>tom −</small></button><button data-act="tomUp">♯<small>tom +</small></button>
     <span class="sep"></span>
     <button data-act="dislike" id="ctlDislike" class="hidden">👎<small>trocar versão</small></button>
-    <button data-act="search">🔍<small>buscar</small></button><button data-act="random">🎲<small>aleatória</small></button><button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
+    <button data-act="fav" id="ctlFav">☆<small>favoritar</small></button><button data-act="search">🔍<small>buscar</small></button><button data-act="random">🎲<small>aleatória</small></button><button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
   </div>
 </div>
 <div class="osd" id="osd"></div>
@@ -190,6 +190,7 @@ body.playing #toast{top:calc(var(--u)*26)}
     <h2>Configurações <small><kbd>Esc</kbd> fecha sem salvar</small></h2>
     <div class="form">
       <label>Nome na tela<input type="text" id="cfTitle" maxlength="40"></label>
+      <label>Nome para os favoritos desta TV (use o mesmo do celular para ter a mesma lista)<input type="text" id="cfTvName" maxlength="24" placeholder="TV"></label>
       <label>Volume inicial (%)<input type="number" id="cfVol" min="0" max="100" step="5"></label>
       <h3>Pastas das músicas <small style="font-weight:500;color:var(--muted);font-size:calc(var(--u)*1.35)">— pode ter várias; as subpastas também são lidas</small></h3>
       <div class="dirs" id="dirList"></div>
@@ -289,9 +290,9 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
   ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Trocar versão do YouTube'],
-  ['search','Buscar por nome'],['random','Música aleatória'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
+  ['search','Buscar por nome'],['favs','Abrir favoritos'],['fav','Favoritar a música atual'],['random','Música aleatória'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
 // nenhuma letra é atalho: letras sempre começam a busca pelo nome
-const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'DELETE',cancel:'END',pause:'SPACE',volUp:'PAGEUP',volDown:'PAGEDOWN',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'F9',search:'F3',random:'F4',stats:'F10',setup:'F2',fullscreen:'F11',exit:'ESC',quit:'F12'};
+const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'DELETE',cancel:'END',pause:'SPACE',volUp:'PAGEUP',volDown:'PAGEDOWN',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'F9',search:'F3',random:'F4',favs:'F6',fav:'F7',stats:'F10',setup:'F2',fullscreen:'F11',exit:'ESC',quit:'F12'};
 const isLetter = k => /^\p{L}$/u.test(k || '');
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
 for (const a in KEYS) if (isLetter(KEYS[a]) || !(a in DEFKEYS)) KEYS[a] = DEFKEYS[a]; // teclas antigas em letras voltam para o padrão novo
@@ -333,6 +334,7 @@ function applyFit(){
 addEventListener('resize', applyScreen);
 $('#video').addEventListener('loadedmetadata', applyFit);
 function onState(m){
+  if (m.tvName !== favName) { favName = m.tvName; loadTvFav(); } else updFavBtn();
   $('#ctlDislike').classList.toggle('hidden', m.current?.type !== 'yt');
   if (m.screenFormat && m.screenFormat !== SCREEN) { SCREEN = m.screenFormat; applyScreen(); }
   if (m.videoFit && m.videoFit !== FIT) { FIT = m.videoFit; applyFit(); }
@@ -605,11 +607,17 @@ function closeOverlay(){ if (!overlay) return; $('#' + overlay + 'Ov').classList
 
 /* busca: pasta → catálogo → YouTube */
 let results = [], sel = 0, src = 'catalogo', ytQuery = '', ytAutoT = 0, ytAutoQ = '';
-const SRC = {catalogo:'Catálogo inteiro', pasta:'Só com vídeo na pasta', youtube:'YouTube (Enter busca)'};
+const SRC = {catalogo:'Catálogo inteiro', fav:'⭐ Favoritos', pasta:'Só com vídeo na pasta', youtube:'YouTube (Enter busca)'};
 function buildNorm(){ NORM = []; for (const s of CAT.values()) NORM.push([s, norm(`${s.title} ${s.artist} ${s.start}`), norm(s.title)]); NORM.sort((a, b) => a[0].code < b[0].code ? -1 : 1); }
 function doSearch(){
   $('#sFilter').innerHTML = `<kbd>Tab</kbd> ${SRC[src]}`;
   if (src === 'youtube') { if (!ytQuery) { results = []; $('#sCount').textContent = ST?.yt ? 'Digite e aperte Enter para buscar no YouTube' : 'Busca no YouTube precisa da chave da API (F2 → Configurações)'; renderResults(); } return; }
+  if (src === 'fav') { // favoritos desta TV
+    const q0 = norm($('#searchInput').value.trim()), tm = q0.split(/\s+/).filter(Boolean);
+    results = TVFAV.filter(f => tm.every(t => norm(`${f.title} ${f.artist} ${f.code}`).includes(t))).map(f => f.code ? {...(CAT.get(f.code) || {code:f.code, title:f.title, artist:f.artist}), kind:'cat'} : {kind:'yt', id:f.yt, title:f.title, channel:f.artist, thumb:`https://i.ytimg.com/vi/${f.yt}/mqdefault.jpg`});
+    sel = 0; $('#sCount').textContent = TVFAV.length ? `${results.length} favorito${results.length === 1 ? '' : 's'} de ${ST?.tvName || 'TV'}` : 'Nenhum favorito ainda — mexa o mouse durante a música e clique em ☆ favoritar, ou clique na ☆ de um resultado';
+    renderResults(); return;
+  }
   if (!NORM) buildNorm();
   const q = norm($('#searchInput').value.trim()), terms = q.split(/\s+/).filter(Boolean), hits = [];
   for (const row of NORM) { const s = row[0]; if (src === 'pasta' && !['video', 'other'].includes(KIND.get(s.code))) continue;
@@ -638,9 +646,9 @@ function renderResults(){
   const start = clamp(sel - Math.floor(per / 2), 0, Math.max(0, results.length - per));
   ul.innerHTML = results.slice(start, start + per).map((s, k) => { const i = start + k;
     if (s.kind === 'ytq') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span class="rc" style="color:#ff4d5e">▶</span><div style="min-width:0"><div class="rt">${s.link ? 'Tocar este link do YouTube' : `Procurar “${esc(s.q)}” no YouTube`}</div><div class="ra">${s.link || ST?.yt ? 'Enter ou clique' : 'Precisa da chave do YouTube (Configurações) — ou cole um link do YouTube'}</div></div><span class="rs st-ok">YouTube</span></li>`;
-    if (s.kind === 'yt') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${esc(s.thumb)}" alt=""><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.channel)}</div></div><span class="rs st-ok">tocar</span></li>`;
+    if (s.kind === 'yt') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${esc(s.thumb)}" alt=""><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.channel)}</div></div><span class="rs st-ok">tocar</span>${favStar('', s.id)}</li>`;
     const k2 = KIND.get(s.code), [cls, lbl] = viaYt(s.code) ? ['st-ok', 'YouTube'] : !k2 ? ['st-err', 'sem vídeo'] : k2 === 'rps' ? ['st-rps', '.rps'] : ['st-ok', 'tocar'];
-    return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span class="rc">${s.code}</span><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.artist)}${s.start ? ' · “' + esc(s.start) + '…”' : ''}</div></div><span class="rs ${cls}">${lbl}</span></li>`; }).join('');
+    return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span class="rc">${s.code}</span><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.artist)}${s.start ? ' · “' + esc(s.start) + '…”' : ''}</div></div><span class="rs ${cls}">${lbl}</span>${favStar(s.code, '')}</li>`; }).join('');
 }
 async function reserveSel(){
   const s = results[sel]; if (!s) return;
@@ -649,8 +657,19 @@ async function reserveSel(){
   else { const r = await api('/api/reserve', {code:s.code}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok && $('#searchOv').classList.contains('mini')) closeOverlay(); return; }
   if ($('#searchOv').classList.contains('mini')) closeOverlay();
 }
-$('#results').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) { sel = +li.dataset.i; reserveSel(); } });
+$('#results').addEventListener('click', e => { const st = e.target.closest('[data-fstar]'); if (st) { e.stopPropagation(); const s = results[+st.closest('li').dataset.i]; toggleTvFav(s.code || '', s.kind === 'yt' ? s.id : '', s.title, s.artist || s.channel).then(() => renderResults()); return; } const li = e.target.closest('li[data-i]'); if (li) { sel = +li.dataset.i; reserveSel(); } });
 $('#searchInput').addEventListener('input', () => { if (src !== 'youtube') doSearch(); });
+/* favoritos desta TV (guardados pelo nome configurado, iguais aos do celular) */
+let TVFAV = [], favName = '';
+const isTvFav = (code, yt) => TVFAV.some(f => code ? f.code === code : f.yt === yt);
+const favStar = (code, yt) => `<span class="fstar${isTvFav(code, yt) ? ' on' : ''}" data-fstar="1" title="Favorito">${isTvFav(code, yt) ? '★' : '☆'}</span>`;
+async function loadTvFav(){ try { const r = await api('/api/fav?name=' + encodeURIComponent(favName || 'TV')); TVFAV = r.items || []; } catch {} updFavBtn(); }
+async function toggleTvFav(code, yt, title, artist){
+  const r = await api('/api/fav', {name:favName || 'TV', op:'toggle', code, yt, title, artist});
+  if (r.ok) { TVFAV = r.items; toast(r.fav ? '⭐ Guardada nos favoritos' : 'Tirada dos favoritos', 'ok'); } else toast(r.msg, 'err'); updFavBtn();
+}
+function updFavBtn(){ const c = ST?.current, b = $('#ctlFav'); if (!b) return; const on = c && isTvFav(c.code || '', c.type === 'yt' && !c.code ? c.yt : '');
+  b.firstChild.textContent = on ? '★' : '☆'; b.classList.toggle('on', !!on); }
 function openSearch(first){
   openOverlay('search'); $('#searchOv').classList.toggle('mini', !!ST?.current || !!ST?.waiting); // tocando: busca compacta no alto, sem tapar o vídeo
   const i = $('#searchInput'); i.value = first || ''; ytQuery = ''; ytAutoQ = ''; src = 'catalogo'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); doSearch(); }
@@ -679,6 +698,7 @@ async function openSetup(keepDraft){
   if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c); renderLearn(c.learn, c.bad);
   if (!keepDraft) { $('#cfScreen').value = c.screenFormat || 'auto'; $('#cfFit').value = c.videoFit || 'contain'; }
+  if (!keepDraft) $('#cfTvName').value = c.tvName || 'TV';
   if (!keepDraft) { $('#cfLearnTime').value = c.learnTime || '23:30'; $('#cfGh').value = c.githubToken || ''; }
   if (!keepDraft) { $('#cfLearn').checked = c.learn?.enabled !== false; $('#cfExtra').checked = c.extraCatalog !== false; }
   $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
@@ -687,7 +707,7 @@ async function openSetup(keepDraft){
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, githubToken:$('#cfGh').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, tvName:$('#cfTvName').value, githubToken:$('#cfGh').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
@@ -802,7 +822,7 @@ document.addEventListener('keydown', async e => {
     else if (k === 'ARROWUP') { e.preventDefault(); sel = Math.max(sel - 1, 0); renderResults(); }
     else if (k === 'PAGEDOWN') { e.preventDefault(); sel = Math.min(sel + 8, results.length - 1); renderResults(); }
     else if (k === 'PAGEUP') { e.preventDefault(); sel = Math.max(sel - 8, 0); renderResults(); }
-    else if (k === 'TAB') { e.preventDefault(); src = src === 'catalogo' ? 'pasta' : src === 'pasta' ? 'youtube' : 'catalogo'; ytQuery = ''; results = []; doSearch(); }
+    else if (k === 'TAB') { e.preventDefault(); src = src === 'catalogo' ? 'fav' : src === 'fav' ? 'pasta' : src === 'pasta' ? 'youtube' : 'catalogo'; ytQuery = ''; results = []; doSearch(); }
     else if (k === 'ENTER') { e.preventDefault(); if (src === 'youtube' && $('#searchInput').value.trim() !== ytQuery) ytSearch(); else reserveSel(); }
     return;
   }
@@ -871,6 +891,8 @@ function doAction(act){
     case 'tomDown': cmd('tomDown'); break;
     case 'dislike': if (ST?.current?.type === 'yt') openVersions(); break; // só para música do YouTube
     case 'search': openSearch(); break;
+    case 'fav': { const c = ST?.current; if (c) toggleTvFav(c.code || '', c.type === 'yt' && !c.code ? c.yt : '', c.title, c.artist); break; }
+    case 'favs': openSearch(); src = 'fav'; doSearch(); break;
     case 'random': api('/api/random', {}).then(r => { sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); }); break;
     case 'stats': openStats(); break;
     case 'setup': openSetup(); break;

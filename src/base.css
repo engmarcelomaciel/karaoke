@@ -144,4 +144,9 @@ kbd{font-family:inherit;font-weight:700;color:var(--ink);padding:calc(var(--u)*.
 .form select{width:100%}
 .overlay{grid-template-columns:minmax(0,1fr)}
 .panel{min-width:0}.form>*{min-width:0}
+.fstar{font-size:calc(var(--u)*2);color:var(--muted);cursor:pointer;padding:0 calc(var(--u)*.4);line-height:1}
+.fstar.on{color:#ffd54a}
+#searchOv.mini .fstar{font-size:calc(var(--u)*1.4)}
+.results li{grid-template-columns:auto 1fr auto auto}
+.ctlBar button.on{color:#ffd54a}
 </style>
