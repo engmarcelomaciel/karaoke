@@ -28,6 +28,16 @@ jobs:
         run: |
           npx pkg . -t node22-linux-x64 -o dist/Karaoke
           cd dist && chmod +x Karaoke && tar czf Karaoke-${{ steps.v.outputs.version }}-Linux.tar.gz Karaoke && rm Karaoke
+      - name: macOS (Apple Silicon e Intel)
+        run: |
+          V=${{ steps.v.outputs.version }}
+          sudo apt-get update -qq && (sudo apt-get install -y -qq ldid || echo "::warning::ldid indisponível")
+          npx pkg . -t node22-macos-arm64 -o out/Karaoke
+          npx pkg . -t node22-macos-x64 -o out/Karaoke-Intel
+          if command -v ldid >/dev/null; then ldid -S out/Karaoke; ldid -S out/Karaoke-Intel; fi
+          chmod +x out/Karaoke out/Karaoke-Intel
+          printf '%s\n' "Karaokê para Mac" "" "Macs com chip Apple (M1, M2, M3, M4): abra o arquivo Karaoke." "Macs com processador Intel: abra o arquivo Karaoke-Intel." "" "Na primeira vez o Mac bloqueia porque o programa não é da App Store:" "clique com o botão direito no arquivo > Abrir > Abrir." "Se não aparecer a opção, vá em Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim." > out/LEIA-ME.txt
+          cd out && zip -qry ../dist/Karaoke-$V-macOS.zip Karaoke Karaoke-Intel LEIA-ME.txt
       - name: Publicar release v${{ steps.v.outputs.version }}
         uses: softprops/action-gh-release@v2
         with:
@@ -36,30 +46,8 @@ jobs:
           files: |
             dist/Karaoke-${{ steps.v.outputs.version }}.exe
             dist/Karaoke-${{ steps.v.outputs.version }}-Linux.tar.gz
+            dist/Karaoke-${{ steps.v.outputs.version }}-macOS.zip
           make_latest: true
-
-  macos:
-    needs: desktop
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: bash build.sh
-      - name: macOS (Apple Silicon e Intel)
-        run: |
-          V=${{ needs.desktop.outputs.version }}
-          npx pkg . -t node22-macos-arm64 -o out/Karaoke
-          npx pkg . -t node22-macos-x64 -o out/Karaoke-Intel
-          codesign --force --sign - out/Karaoke
-          codesign --force --sign - out/Karaoke-Intel
-          printf '%s\n' "Karaokê para Mac" "" "Macs com chip Apple (M1, M2, M3, M4): abra o arquivo Karaoke." "Macs com processador Intel: abra o arquivo Karaoke-Intel." "" "Na primeira vez o Mac bloqueia porque o programa não é da App Store:" "clique com o botão direito no arquivo > Abrir > Abrir." "Se não aparecer a opção, vá em Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim." > out/LEIA-ME.txt
-          mkdir -p dist && cd out && zip -qry ../dist/Karaoke-$V-macOS.zip Karaoke Karaoke-Intel LEIA-ME.txt
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.desktop.outputs.version }}
-          files: dist/Karaoke-${{ needs.desktop.outputs.version }}-macOS.zip
 
   android:
     needs: desktop
