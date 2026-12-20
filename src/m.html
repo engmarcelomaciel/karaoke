@@ -361,7 +361,7 @@ $('#versBack').addEventListener('click', () => { $('#versModal').classList.add('
 $('#versSkip').addEventListener('click', () => { $('#versModal').classList.add('hidden'); api('/api/cmd', {cmd:'swapCancel', arg:{cur:VCUR}, token:TOKEN}); });
 
 /* explorar: ritmos → artistas → músicas; lançamentos; mais cantadas; favoritos da galera */
-const GICON = {'Sertanejo':'🤠','Pagode e Samba':'🥁','Forró e Piseiro':'🪗','Axé':'🎉','MPB':'🎼','Rock Nacional':'🎸','Pop Nacional':'🎤','Românticas e Bregas':'💘','Jovem Guarda e Anos 60':'📻','Gospel':'🙏','Funk e Rap':'🔊','Infantil':'🧸','Internacional Pop':'🌎','Internacional Rock':'🤘','Country':'🐎','Latinas':'💃','Clássicos e Standards':'🎷','Japonesas e Coreanas':'🎌','Internacional (vários)':'🌐','Outros':'🎵'};
+const GICON = {'Sertanejo':'🤠','Pagode e Samba':'🥁','Forró e Piseiro':'🪗','Axé':'🎉','MPB':'🎼','Rock Nacional':'🎸','Pop Nacional':'🎤','Românticas e Bregas':'💘','Jovem Guarda e Anos 60':'📻','Gospel':'🙏','Funk e Rap':'🔊','Infantil':'🧸','Internacional Pop':'🌎','Internacional Rock':'🤘','Country':'🐎','Latinas':'💃','Clássicos e Standards':'🎷','Japonesas':'🎌','Coreanas (K-pop)':'💜','Italianas':'🍝','Francesas':'🥐','Internacional (vários)':'🌐','Outros':'🎵'};
 let X = {mode:'home', g:-1, ai:-1, list:null, title:''}, xAvail = true;
 const playable = c => localOk(c) || viaYt(c) || YTSET.has(c);
 function xSongs(filter){ const out = []; for (const s of CAT.values()) if (filter(s) && (!xAvail || playable(s.code))) out.push(s); return out; }

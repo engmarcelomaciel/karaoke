@@ -11,7 +11,7 @@ Não precisa instalar nada além do próprio programa.
 
 ---
 
-> **Aviso:** programa feito por Marcelo Maciel para **uso pessoal**, sem fins comerciais. É fornecido "como está", sem garantia, e o autor **não se responsabiliza** por nenhum problema decorrente do uso. Não inclui músicas nem vídeos: cada usuário é responsável pelo conteúdo que usa. Veja a [licença](LICENSE).
+> **Aviso:** programa feito por Marcelo para **uso pessoal**, sem fins comerciais. É fornecido "como está", sem garantia, e o autor **não se responsabiliza** por nenhum problema decorrente do uso. Não inclui músicas nem vídeos: cada usuário é responsável pelo conteúdo que usa. Veja a [licença](LICENSE).
 
 📄 **[Catálogo completo em PDF](https://github.com/engmarcelomaciel/karaoke/raw/main/docs/Catalogo-Karaoke.pdf)**: todas as músicas por artista, com o código. É atualizado sozinho quando entram músicas novas.
 

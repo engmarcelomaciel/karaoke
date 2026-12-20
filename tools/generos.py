@@ -17,12 +17,15 @@ for line in open(lista, encoding='utf-8'):
         if k and k not in manual: manual[k] = g
 EN = set('the you me my love i it is your of in on to and be all what don t can s baby girl heart night time way never one like we no so do let just are this that when go for with oh yeah know want need'.split())
 ES = set('el la de que mi te tu amor no y en por un una yo me corazon como mas lo se es'.split())
+IT = set('il che di non per sei ti mi una sono vita cuore amore della nel io gli sempre ancora tutto questa questo ciao bella notte'.split())
+FR = set('je le les et pas mon ma pour qui avec toi moi est une des dans mais tout vous ne plus ce sur suis elle'.split())
+JA = set('no wa ga ni wo koi yume kokoro sakura namida anata watashi boku kimi hana sora uta yoru haru aki fuyu natsu kaze umi machi sake onna otoko ame tsuki hoshi kita minato zake jinsei bushi ondo shigure gawa yama koro kara made yo ne sayonara arigato'.split())
 PT = set('o a de que eu meu minha voce amor nao e em um uma pra por mais te seu sua coracao vida quando tudo amo'.split())
 txt = open(ini, encoding='utf-8-sig').read().replace('\r', '')
-info = collections.defaultdict(lambda: {'n': 0, 'hi': 0, 'en': 0, 'es': 0, 'pt': 0})
+info = collections.defaultdict(lambda: {'n': 0, 'hi': 0, 'en': 0, 'es': 0, 'pt': 0, 'it': 0, 'fr': 0, 'ja': 0})
 for c, a, t in re.findall(r'^\[(\d+)\]\nArtista=(.*)\nMusica=(.*)$', txt, re.M):
     d = info[key(a)]; d['n'] += 1; d['hi'] += int(c) >= 50000
-    w = set(key(t).split()); d['en'] += len(w & EN); d['es'] += len(w & ES); d['pt'] += len(w & PT)
+    w = set(key(t).split()); d['en'] += len(w & EN); d['es'] += len(w & ES); d['pt'] += len(w & PT); d['it'] += len(w & IT); d['fr'] += len(w & FR); d['ja'] += len(w & JA)
 def guess(k, d):
     if k in manual: return manual[k]
     if 'infantil' in k or 'crianca' in k or 'children' in k: return 'Infantil'
@@ -33,6 +36,11 @@ def guess(k, d):
             if first in manual: return manual[first]
     m = re.split(r' (?:part|feat|ft) ', k)
     if m[0] in manual: return manual[m[0]]
+    top = max(('ja', 'it', 'fr', 'en', 'es', 'pt'), key=lambda x: d[x])
+    if d[top] >= 1:
+        if top == 'ja' and d['ja'] >= 2: return 'Japonesas'
+        if top == 'it' and d['it'] > d['es'] + d['pt']: return 'Italianas'
+        if top == 'fr' and d['fr'] > d['en']: return 'Francesas'
     if d['en'] > max(d['es'], d['pt']) and d['en'] >= 1: return 'Internacional (vários)'
     if d['es'] > d['pt'] and d['es'] >= 1: return 'Latinas'
     return 'Outros'

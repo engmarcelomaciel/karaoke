@@ -3,7 +3,7 @@ name: Build Karaoke (Windows, Linux, macOS, Android)
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'catalogo/**', 'docs/**']
+    paths-ignore: ['README.md', 'LICENSE', 'catalogo/**', 'docs/**', 'tools/**']
   workflow_dispatch:
 
 permissions:
