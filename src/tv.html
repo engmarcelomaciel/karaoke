@@ -173,7 +173,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <label class="chk"><input type="checkbox" id="cfResetTom"> Voltar o tom ao normal a cada música</label>
       <div class="row" style="justify-content:flex-end"><button class="btn sec" id="btnRescan">Atualizar pastas</button><button class="btn" id="btnSave">Salvar</button></div>
       <div class="updBox"><label class="chk" style="font-size:calc(var(--u)*1.6)"><input type="checkbox" id="cfAutoUpd"> Atualizar o programa automaticamente</label>
-        <span id="updInfo"></span><button class="btn sec sm" id="btnUpd">Verificar agora</button></div>
+        <span id="updInfo"></span><button class="btn sec sm" id="btnUpd">Procurar atualização</button></div>
       <p style="grid-column:1/-1;font-size:calc(var(--u)*1.35)" id="cfInfo"></p>
       <h3>Teclas desta TV</h3>
       <div id="keyList" style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:0 calc(var(--u)*3)"></div>
@@ -532,6 +532,7 @@ $('#dirList').addEventListener('click', e => { const b = e.target.closest('[data
 function renderUpd(c){
   const u = c.update || {}; $('#cfAutoUpd').checked = c.autoUpdate;
   $('#updInfo').textContent = `Versão ${c.version}${u.msg ? ' · ' + u.msg : ''}`;
+  $('#btnUpd').textContent = u.state === 'ready' ? `Instalar ${u.readyVer} agora` : 'Procurar atualização';
 }
 async function openSetup(keepDraft){
   const c = await api('/api/config');
@@ -548,7 +549,10 @@ async function saveSetup(){
 $('#btnSave').onclick = saveSetup;
 $('#btnAddDir').onclick = () => openBrowse('dir', '', p => { if (!draftDirs.includes(p)) draftDirs.push(p); renderDirs(); saveSetup(); });
 $('#btnPickCat').onclick = () => { const cur = $('#cfCat').value.trim(); openBrowse('file', cur ? cur.replace(/[\\/][^\\/]*\.ini$/i, '') : (draftDirs[0] || ''), p => { $('#cfCat').value = p; saveSetup(); }); };
-$('#btnUpd').onclick = async () => { $('#updInfo').textContent = 'Verificando…'; const r = await api('/api/update', {}); renderUpd({...(await api('/api/config'))}); toast(r.update.msg || 'Pronto'); };
+$('#btnUpd').onclick = async () => {
+  const c0 = await api('/api/config');
+  if (c0.update?.state === 'ready') { const r = await api('/api/update', {install:true}); toast(r.installing ? 'Instalando… o karaokê reinicia em segundos' : r.msg, r.installing ? 'ok' : 'err'); return; }
+  $('#updInfo').textContent = 'Procurando atualização…'; const r = await api('/api/update', {}); renderUpd(await api('/api/config')); toast(r.update.msg || 'Pronto'); };
 
 /* navegador de pastas (lado do servidor, funciona em tela cheia) */
 let BR = null;

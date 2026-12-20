@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
+mkdir -p public
 python3 - <<'PY'
 css=open('src/base.css').read()
 t=open('src/tv.html').read().replace('/*BASE_CSS*/',css)

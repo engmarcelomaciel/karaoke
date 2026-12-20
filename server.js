@@ -366,7 +366,10 @@ const server = http.createServer(async (req, res) => {
         return json(res, { ok: true });
       }
       if (p === '/api/quit') { json(res, { ok: true }); setTimeout(quitAll, 300); return; }
-      if (p === '/api/update') { await checkUpdate(true); return json(res, { ok: true, update: UPD, version: VERSION }); }
+      if (p === '/api/update') {
+        if (b.install && UPD.state === 'ready') { if (S.current) return json(res, { ok: false, update: UPD, version: VERSION, msg: 'Espere a música terminar para instalar.' }); tryApplyUpdate(true); return json(res, { ok: true, installing: true, update: UPD, version: VERSION }); }
+        await checkUpdate(true); return json(res, { ok: true, update: UPD, version: VERSION });
+      }
       if (p === '/api/rescan') { await scanVideos(); loadCatalog(true); broadcastState(); return json(res, { ok: true, counts: counts(), catalog: CAT.size }); }
       if (p === '/api/config') {
         for (const k of ['title', 'catalogPath', 'lanIp']) if (typeof b[k] === 'string') CFG[k] = b[k].trim().replace(/^"|"$/g, '');
@@ -455,8 +458,8 @@ async function checkUpdate(manual) {
   } catch (e) { UPD = { ...UPD, state: 'error', msg: 'Não consegui verificar a atualização: ' + e.message }; if (manual) log(UPD.msg); }
   finally { checking = false; }
 }
-function tryApplyUpdate() {
-  if (UPD.state !== 'ready' || S.current || S.queue.length) return;
+function tryApplyUpdate(force) {
+  if (UPD.state !== 'ready' || S.current || (S.queue.length && !force) || (S.waitUntil && !force)) return;
   const exe = process.execPath, old = OLD_EXE(), nw = NEW_EXE();
   try { fs.rmSync(old, { force: true }); } catch {}
   try { fs.renameSync(exe, old); fs.renameSync(nw, exe); }
