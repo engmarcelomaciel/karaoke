@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
     /* ---------- versão nova no GitHub ---------- */
     private void checkUpdate() {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/engmarcelomaciel/karaoke/releases/latest").openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/desde1981/karaoke-app/releases/latest").openConnection();
             c.setRequestProperty("Accept", "application/vnd.github+json"); c.setConnectTimeout(8000); c.setReadTimeout(8000);
             if (c.getResponseCode() != 200) return;
             StringBuilder sb = new StringBuilder(); try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) sb.append(new String(buf, 0, n, "UTF-8")); }

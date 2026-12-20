@@ -20,10 +20,11 @@ const RESTARTED = process.argv.includes('--restarted');
 const LEARN_MODE = process.argv.includes('--aprender');
 const IS_ANDROID = process.argv.includes('--android'); // app do celular (Node embutido)
 const ARG_IP = (process.argv.find(a => a.startsWith('--lan-ip=')) || '').slice(9); // chamado pela tarefa agendada do Windows
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', tvName: 'TV', remoteServer: '', audioDelayMs: 0, learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'desde1981/karaoke-app', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', tvName: 'TV', remoteServer: '', audioDelayMs: 0, learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
+if (/^engmarcelomaciel\/karaoke$/i.test(CFG.updateRepo || '')) CFG.updateRepo = DEF_CFG.updateRepo; // o projeto mudou de endereço no GitHub
 if (CFG.videoDir && !CFG.videoDirs.length) CFG.videoDirs = [CFG.videoDir];
 delete CFG.videoDir;
 if (!Array.isArray(CFG.videoDirs)) CFG.videoDirs = [];
@@ -953,7 +954,7 @@ async function learnRepo() {
   if (!/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) return;
   try {
     const j = await getJSON(`https://api.github.com/repos/${CFG.updateRepo}`);
-    if (j && j.full_name && j.full_name.toLowerCase() !== CFG.updateRepo.toLowerCase() && /^[\w.-]+\/karaoke$/i.test(j.full_name)) {
+    if (j && j.full_name && j.full_name.toLowerCase() !== CFG.updateRepo.toLowerCase() && /^[\w.-]+\/karaoke[\w.-]*$/i.test(j.full_name)) {
       log(`Repositório mudou de endereço: ${CFG.updateRepo} → ${j.full_name}`); CFG.updateRepo = j.full_name; saveCfg();
     }
   } catch (e) { log('Repositório:', e.message); }
