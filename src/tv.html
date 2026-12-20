@@ -212,9 +212,10 @@ body.playing #toast{top:calc(var(--u)*26)}
       <p style="grid-column:1/-1;font-size:calc(var(--u)*1.25);color:var(--muted);margin:0">Use “16:9” para simular aqui no ultra-wide como vai ficar na TV. Vale para os vídeos da pasta; os do YouTube sempre mantêm a proporção.</p>
       <h3>YouTube: aprender sozinho</h3>
       <div style="grid-column:1/-1;font-size:calc(var(--u)*1.4);display:grid;gap:calc(var(--u)*.8)">
-        <label class="chk"><input type="checkbox" id="cfLearn"> Toda madrugada às 03:30, usar a cota que sobrou do dia para guardar a versão do YouTube das músicas sem vídeo na pasta (com o programa aberto)</label>
+        <label class="chk"><input type="checkbox" id="cfLearn"> Todo dia às <input type="time" id="cfLearnTime" style="font:inherit;font-size:inherit;color:var(--ink);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:6px;padding:0 4px;margin:0 4px"> usar a sobra da cota do dia (sempre guarda 20 buscas de reserva) para já deixar pronta a versão do YouTube das músicas sem vídeo na pasta</label>
+        <p style="margin:0;font-size:calc(var(--u)*1.25);color:var(--muted)">A cota do YouTube zera às 04h (mar–nov) ou 05h (nov–mar) de Brasília. Escolha um horário em que o computador costuma estar ligado, de preferência depois do uso — por exemplo 23:30.</p>
         <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="learnInfo" style="flex:1 1 100%;color:var(--muted)"></span>
-          <button class="btn sec sm" id="btnLearnNow">Aprender agora</button><button class="btn sec sm" id="btnLearnTask">Agendar no Windows (mesmo com o programa fechado)</button></div>
+          <button class="btn sec sm" id="btnLearnNow">Aprender agora</button><button class="btn sec sm" id="btnLearnTask">Agendar no Windows às 23:30 (mesmo com o programa fechado)</button></div>
         <label class="chk"><input type="checkbox" id="cfExtra"> Baixar o catálogo complementar (lançamentos RAF e músicas RPS que faltam no seu Dados_Ct) — os seus arquivos têm prioridade</label>
         <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="badInfo" style="flex:1;color:var(--muted)"></span><button class="btn sec sm" id="btnBadReset">Desfazer “não gostei”</button></div>
       </div>
@@ -651,6 +652,7 @@ async function openSetup(keepDraft){
   if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c); renderLearn(c.learn, c.bad);
   if (!keepDraft) { $('#cfScreen').value = c.screenFormat || 'auto'; $('#cfFit').value = c.videoFit || 'contain'; }
+  if (!keepDraft) $('#cfLearnTime').value = c.learnTime || '23:30';
   if (!keepDraft) { $('#cfLearn').checked = c.learn?.enabled !== false; $('#cfExtra').checked = c.extraCatalog !== false; }
   $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
     + (c.catalogFiles || []).slice().reverse().map(f => f.extra ? `<br>· complementar (GitHub): ${esc(f.path.split(/[\\/]/).pop())} — ${f.songs.toLocaleString('pt-BR')} músicas, ${f.added.toLocaleString('pt-BR')} que faltavam no seu catálogo` : `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
@@ -658,14 +660,14 @@ async function openSetup(keepDraft){
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
 function renderLearn(L, bad){
-  if (L) { $('#learnInfo').textContent = `${L.cached.toLocaleString('pt-BR')} músicas já com versão do YouTube guardada`
+  if (L) { $('#learnInfo').textContent = `Buscas no YouTube hoje: ${L.used} de ~${L.quota} · ${L.cached.toLocaleString('pt-BR')} músicas já com versão guardada`
       + (L.running ? ' · aprendendo agora…' : L.lastRun ? ` · última vez ${new Date(L.lastRun).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}: ${L.msg}` : '');
-    const b = $('#btnLearnTask'); b.textContent = L.task ? 'Remover a tarefa agendada do Windows' : 'Agendar no Windows (mesmo com o programa fechado)'; b.dataset.on = L.task ? '1' : ''; }
+    const b = $('#btnLearnTask'); b.textContent = L.task ? 'Remover a tarefa agendada do Windows' : `Agendar no Windows às ${L.time} (mesmo com o programa fechado)`; b.dataset.on = L.task ? '1' : ''; }
   if (bad) $('#badInfo').textContent = bad.yt || bad.local ? `👎 Não gostei: ${bad.yt} versões do YouTube descartadas · ${bad.local} vídeos da pasta trocados pelo YouTube` : '👎 Nenhuma versão descartada (tecla X ou botão no celular durante a música)';
 }
 let learnPoll = null;

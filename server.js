@@ -18,7 +18,7 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
 const LEARN_MODE = process.argv.includes('--aprender'); // chamado pela tarefa agendada do Windows
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, learn: true, learnMax: 90, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -360,6 +360,7 @@ const decodeHtml = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g
 async function ytSearch(q) {
   if (!CFG.youtubeApiKey) return { ok: false, nokey: true, msg: 'Busca no YouTube precisa da chave da API (Configurações na TV). Você ainda pode colar um link.' };
   const query = /karaok|videok/i.test(q) ? q : `${q} karaoke`;
+  countSearch();
   const u = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=15&safeSearch=none&regionCode=BR&relevanceLanguage=pt&q=${encodeURIComponent(query)}&key=${encodeURIComponent(CFG.youtubeApiKey)}`;
   try {
     const j = await getJSON(u);
@@ -387,8 +388,18 @@ async function dislike() {
   } else toastAll(`👎 Anotado: ${c.code} vai pelo YouTube quando a chave estiver configurada`);
   nextAfterSong(); return { ok: true, msg: 'Anotado' };
 }
+/* Cota do YouTube: zera à meia-noite do horário do Pacífico (04h ou 05h em Brasília). Cada busca gasta 1 das ~100 do dia. */
+function quotaDay() {
+  try { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch { return new Date(Date.now() - 8 * 3600000).toISOString().slice(0, 10); }
+}
+const USAGE_FILE = path.join(BASE, 'karaoke-cota.json');
+let USAGE = readJSON(USAGE_FILE, { day: '', n: 0 });
+function usedToday() { if (USAGE.day !== quotaDay()) USAGE = { day: quotaDay(), n: 0 }; return USAGE.n; }
+function countSearch() { usedToday(); USAGE.n++; try { fs.writeFileSync(USAGE_FILE, JSON.stringify(USAGE)); } catch {} }
+function quotaExhausted() { usedToday(); USAGE.n = Math.max(USAGE.n, +CFG.quotaPerDay || 100); try { fs.writeFileSync(USAGE_FILE, JSON.stringify(USAGE)); } catch {} }
 /* Aprender sozinho: usa a cota que sobrou do dia para já deixar guardada a versão do YouTube das músicas sem vídeo na pasta.
-   Roda às 03:30 (antes da cota renovar, às 04h/05h de Brasília) pelo próprio programa aberto ou pela tarefa agendada do Windows. */
+   Roda no horário escolhido (padrão 23:30) pelo programa aberto ou pela tarefa agendada do Windows; sempre deixa uma reserva de buscas para o uso normal. */
 const LEARN_TASK = 'Karaoke - aprender YouTube';
 let LEARN = { running: false, lastDay: '', lastRun: 0, learned: 0, tried: 0, msg: '', ...readJSON(path.join(BASE, 'karaoke-aprender.json'), {}), running: false };
 const saveLearn = () => { try { const { running, ...r } = LEARN; fs.writeFileSync(path.join(BASE, 'karaoke-aprender.json'), JSON.stringify(r)); } catch {} };
@@ -404,13 +415,16 @@ async function learn(manual) {
   if (LEARN.running) return { ok: false, msg: 'Já está aprendendo' };
   if (!CFG.youtubeApiKey) return { ok: false, msg: 'Configure a chave do YouTube primeiro' };
   if (!manual && LEARN.lastDay === today()) return { ok: true, msg: 'Já rodou hoje' };
-  LEARN.running = true; const max = Math.max(1, Math.min(100, +CFG.learnMax || 90)); let tried = 0, ok = 0, stop = '';
+  const free = (+CFG.quotaPerDay || 100) - usedToday() - Math.max(0, +CFG.learnReserve || 0);
+  const max = Math.min(Math.max(1, +CFG.learnMax || 90), free);
+  if (max <= 0) { LEARN = { ...LEARN, lastRun: Date.now(), lastDay: today(), msg: `Sem sobra de cota hoje (${usedToday()} buscas usadas; reserva de ${CFG.learnReserve}) — tenta de novo amanhã` }; saveLearn(); return { ok: true, msg: LEARN.msg }; }
+  LEARN.running = true; let tried = 0, ok = 0, stop = '';
   const list = learnQueue(); log(`Aprender: ${list.length} músicas sem vídeo e sem versão guardada; buscando até ${max}.`);
   for (const code of list) {
     if (tried >= max) break;
     const y = await ytForCode(code); tried++;
     if (y.ids && y.ids.length) ok++;
-    else if (/quota|cota/i.test(y.error || '')) { stop = 'cota do dia acabou'; break; }
+    else if (/quota|cota/i.test(y.error || '')) { quotaExhausted(); stop = 'cota do dia acabou'; break; }
     else if (/API key|chave|forbidden|HTTP 4/i.test(y.error || '')) { stop = y.error; break; }
     await new Promise(r => setTimeout(r, 250));
   }
@@ -418,8 +432,9 @@ async function learn(manual) {
     msg: `Aprendeu ${ok} de ${tried}${stop ? ' (' + stop + ')' : ''} · faltam ${Math.max(0, list.length - ok).toLocaleString('pt-BR')}` };
   saveLearn(); log('Aprender: ' + LEARN.msg); return { ok: true, msg: LEARN.msg };
 }
-function learnStatus() { return { ...LEARN, cached: Object.values(YTC).filter(h => h.ids && h.ids.length).length, enabled: CFG.learn !== false, task: LEARN_TASK_ON }; }
+function learnStatus() { return { ...LEARN, used: usedToday(), quota: +CFG.quotaPerDay || 100, time: CFG.learnTime, reserve: +CFG.learnReserve || 0, cached: Object.values(YTC).filter(h => h.ids && h.ids.length).length, enabled: CFG.learn !== false, task: LEARN_TASK_ON }; }
 let LEARN_TASK_ON = null;
+const learnMinutes = () => { const m = /^(\d{1,2}):(\d{2})$/.exec(CFG.learnTime || ''); return m ? +m[1] * 60 + +m[2] : 23 * 60 + 30; };
 function psRun(script) {
   return new Promise(res => {
     if (process.platform !== 'win32') return res({ ok: false, out: 'Só no Windows' });
@@ -436,12 +451,12 @@ async function setLearnTask(on) {
   if (on) {
     const inner = `Start-Process -FilePath ${q(process.execPath)} -ArgumentList '--aprender' -WorkingDirectory ${q(BASE)} -WindowStyle Hidden`;
     const arg = `-NoProfile -WindowStyle Hidden -Command "${inner}"`;
-    script = `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ${q(arg)}; $t = New-ScheduledTaskTrigger -Daily -At '03:30';`
-      + ` $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 2);`
+    script = `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ${q(arg)}; $t = New-ScheduledTaskTrigger -Daily -At '${/^\d{1,2}:\d{2}$/.test(CFG.learnTime) ? CFG.learnTime : '23:30'}';`
+      + ` $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2);`
       + ` Register-ScheduledTask -TaskName '${LEARN_TASK}' -Description 'Karaokê: guarda as versões do YouTube das músicas sem vídeo, usando a cota que sobrou do dia.' -Action $a -Trigger $t -Settings $s -Force | Out-Null`;
   } else script = `Unregister-ScheduledTask -TaskName '${LEARN_TASK}' -Confirm:$false -ErrorAction SilentlyContinue`;
   const r = await psRun(script); await checkLearnTask(); log('Tarefa agendada', on ? 'criar' : 'remover', r.ok ? 'ok' : r.out);
-  return { ok: r.ok, msg: r.ok ? (on ? 'Tarefa agendada criada: todo dia às 03:30' : 'Tarefa agendada removida') : 'Não consegui: ' + r.out.slice(0, 200) };
+  return { ok: r.ok, msg: r.ok ? (on ? `Tarefa agendada criada: todo dia às ${CFG.learnTime}` : 'Tarefa agendada removida') : 'Não consegui: ' + r.out.slice(0, 200) };
 }
 /* Catálogo complementar (RAF): baixado do GitHub de tempos em tempos, só substitui se mudou */
 function getBuf(url) {
@@ -647,6 +662,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
         if (typeof b.ytFallback === 'boolean') CFG.ytFallback = b.ytFallback;
         if (typeof b.learn === 'boolean') CFG.learn = b.learn;
+        if (typeof b.learnTime === 'string' && /^\d{1,2}:\d{2}$/.test(b.learnTime) && b.learnTime !== CFG.learnTime) { CFG.learnTime = b.learnTime; if (LEARN_TASK_ON) setTimeout(() => setLearnTask(true), 500); } // muda o horário da tarefa do Windows também
         if (['auto', '16:9', '4:3', '21:9'].includes(b.screenFormat)) CFG.screenFormat = b.screenFormat;
         if (['contain', 'stretchOld', 'zoomOld', 'fill'].includes(b.videoFit)) CFG.videoFit = b.videoFit;
         if (typeof b.extraCatalog === 'boolean') { CFG.extraCatalog = b.extraCatalog; if (b.extraCatalog) setTimeout(syncExtraCatalog, 500); }
@@ -830,6 +846,6 @@ server.on('listening', async () => {
   setInterval(() => scanVideos(), 300000);
   setTimeout(syncExtraCatalog, 20000); setInterval(syncExtraCatalog, 12 * 3600000);
   checkLearnTask();
-  setInterval(() => { const d = new Date(); if (CFG.learn !== false && d.getHours() === 3 && d.getMinutes() >= 30 && LEARN.lastDay !== today()) learn(false); }, 60000);
+  setInterval(() => { const d = new Date(); if (CFG.learn !== false && d.getHours() * 60 + d.getMinutes() >= learnMinutes() && LEARN.lastDay !== today()) learn(false); }, 60000);
   setInterval(() => { for (const c of clients) try { c.res.write(': ping\n\n'); } catch {} }, 20000);
 });
