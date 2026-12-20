@@ -409,10 +409,10 @@ function renderQueue(){
 function renderNextBar(Q){
   const box = $('#nxItems'), more = $('#nxMore'), bar = $('#nextBar');
   $('#nxLbl').classList.toggle('hidden', !Q.length);
-  box.innerHTML = Q.slice(0, 12).map((q, i) => `<div class="nx"><span class="i">${i + 1}</span><div class="tx">
+  box.innerHTML = Q.slice(0, 5).map((q, i) => `<div class="nx"><span class="i">${i + 1}</span><div class="tx">
       <div class="t">${q.by ? `<span class="who">${esc(q.by)}</span>` : esc(q.title || 'Música ' + q.code)}</div>
       <div class="a">${q.type === 'yt' ? '<span class="ytTag">YT</span> ' : `<span class="code" style="font-size:.9em">${q.code}</span> `}${esc(q.by ? (q.title || '') : (q.artist || ''))}</div></div></div>`).join('');
-  more.classList.add('hidden');
+  more.classList.toggle('hidden', Q.length <= 5); more.textContent = `+${Q.length - 5}`;
   if ($('#player').classList.contains('hidden')) return;
   const items = [...box.children]; let shown = items.length;
   const fits = () => bar.scrollWidth <= bar.clientWidth + 1;

@@ -72,6 +72,12 @@ main{padding:14px 16px}
 .list img{width:88px;height:50px;object-fit:cover;border-radius:9px}
 .list .acts{display:flex;gap:6px}
 .list .acts button{font:inherit;font-size:16px;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink)}
+.qTools{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;color:var(--muted)}
+.mine{display:inline-block;font-size:10.5px;font-weight:800;color:#0b0820;background:var(--cyan);border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:1px}
+.editing .list li{border-color:rgba(61,224,255,.35)}
+.editing .list{padding-bottom:90px}
+.saveBar{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;gap:8px;margin-top:12px;padding:10px;border-radius:16px;background:rgba(24,18,56,.95);border:1px solid rgba(61,224,255,.4)}
+.saveBar .btn{flex:1}
 .empty{text-align:center;color:var(--dim);padding:28px 10px;font-size:14px;line-height:1.5}
 .ytTag{display:inline-block;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;background:#ff2a2a;color:#fff;vertical-align:2px}
 .by{color:var(--pink);font-weight:600}
@@ -140,7 +146,9 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
   </div>
 
   <div class="view hidden" id="v-queue">
+    <div class="qTools" id="qTools"><span id="qInfo"></span><button class="chip hidden" id="qEdit">↕ Organizar fila</button></div>
     <ul class="list" id="qList"></ul>
+    <div class="saveBar hidden" id="saveBar"><button class="btn sec" id="qCancel">Cancelar</button><button class="btn" id="qSave">Salvar ordem</button></div>
     <div class="empty hidden" id="qEmpty">A fila está vazia.<br>Reserve pelo código ou pela busca.</div>
   </div>
 </main>
@@ -192,6 +200,13 @@ async function cmd(c, arg){
   const r = await api('/api/cmd', {cmd:c, arg, token:TOKEN});
   if (r.auth) { setToken(''); askPin(() => cmd(c, arg)); }
 }
+
+/* identificação deste celular (para remover as próprias reservas) */
+const rnd = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+let CID = ''; try { CID = localStorage.getItem('karaoke.cid') || ''; if (!CID) { CID = rnd() + rnd(); localStorage.setItem('karaoke.cid', CID); } } catch { CID = rnd() + rnd(); }
+let MINE = []; try { MINE = JSON.parse(localStorage.getItem('karaoke.mine') || '[]'); } catch {}
+function addMine(id){ if (!id) return; MINE = [...MINE.filter(x => x !== id), id].slice(-60); try { localStorage.setItem('karaoke.mine', JSON.stringify(MINE)); } catch {} }
+const isMine = id => MINE.includes(id);
 
 /* nome */
 const byIn = $('#by'); try { byIn.value = localStorage.getItem('karaoke.by') || ''; } catch {}
@@ -261,7 +276,7 @@ function renderPrev(){
 }
 $('#pad').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; vib();
   if (b.dataset.k === 'del') buf = buf.slice(0, -1);
-  else if (b.dataset.k === 'go') { if (!buf) return; const r = await api('/api/reserve', {code:buf, by:by()}); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); if (r.ok) buf = ''; }
+  else if (b.dataset.k === 'go') { if (!buf) return; const r = await api('/api/reserve', {code:buf, by:by(), cid:CID}); if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); if (r.ok) buf = ''; }
   else { if (buf.length >= 5) buf = ''; buf += b.textContent; }
   renderDigits(); });
 
@@ -286,7 +301,7 @@ function doSearch(){
 $('#q').addEventListener('input', () => { clearTimeout(sTimer); sTimer = setTimeout(doSearch, 150); });
 $('#onlyAvail').addEventListener('click', e => { onlyAvail = !onlyAvail; e.target.classList.toggle('on', onlyAvail); e.target.textContent = onlyAvail ? 'Só com vídeo' : 'Catálogo inteiro'; doSearch(); });
 $('#sList').addEventListener('click', async e => { const li = e.target.closest('li[data-c]'); if (!li) return; vib();
-  const r = await api('/api/reserve', {code:li.dataset.c, by:by()}); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
+  const r = await api('/api/reserve', {code:li.dataset.c, by:by(), cid:CID}); if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
 $('#toYt').addEventListener('click', () => { $('#yq').value = $('#q').value.trim(); go('yt'); ytSearch(); });
 
 /* YouTube */
@@ -304,21 +319,57 @@ $('#ybtn').addEventListener('click', ytSearch);
 $('#yq').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
 $('#yq').addEventListener('input', () => { const q = $('#yq').value.trim(); $('#ytOpen').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(/karaok/i.test(q) ? q : (q + ' karaoke').trim()); });
 $('#yList').addEventListener('click', async e => { const li = e.target.closest('li[data-i]'); if (!li) return; vib(); const v = ytItems[+li.dataset.i];
-  const r = await api('/api/reserve-yt', {id:v.id, title:v.title, channel:v.channel, by:by()}); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
+  const r = await api('/api/reserve-yt', {id:v.id, title:v.title, channel:v.channel, by:by(), cid:CID}); if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
 $('#ylinkBtn').addEventListener('click', async () => { const u = $('#ylink').value.trim(); if (!u) return; vib();
-  const r = await api('/api/reserve-yt', {url:u, by:by()}); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); if (r.ok) $('#ylink').value = ''; });
+  const r = await api('/api/reserve-yt', {url:u, by:by(), cid:CID}); if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); if (r.ok) $('#ylink').value = ''; });
 
 /* fila */
-function renderQueue(){
-  const Q = ST?.queue || [];
-  $('#qEmpty').classList.toggle('hidden', Q.length > 0);
-  $('#qList').innerHTML = Q.map((q, i) => `<li><span class="c">${i + 1}º</span><div style="min-width:0"><div class="t">${q.type === 'local' ? `<span style="color:var(--cyan)">${q.code}</span> ` : ''}${itTitle(q)}</div>
-      <div class="a">${esc(q.artist || '')}${q.by ? ` · <span class="by">${esc(q.by)}</span>` : ''}</div></div>
-      <div class="acts">${!unlocked() ? '' : i > 0 ? `<button data-a="top" data-id="${q.id}" title="Passar para o início">⤒</button>` : ''}<button data-a="remove" data-id="${q.id}" title="Remover">✕</button></div></li>`).join('');
+let EDIT = null; // {order:[itens], removed:Set}
+function rowHTML(q, i, acts){
+  return `<li><span class="c">${i + 1}º</span><div style="min-width:0"><div class="t">${q.type === 'local' ? `<span style="color:var(--cyan)">${q.code}</span> ` : ''}${itTitle(q)}</div>
+      <div class="a">${q.by ? `<span class="by">${esc(q.by)}</span>` : ''}${isMine(q.id) ? '<span class="mine">sua</span>' : ''}${q.artist ? ` · ${esc(q.artist)}` : ''}</div></div>
+      <div class="acts">${acts}</div></li>`;
 }
-$('#qList').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; vib();
-  if (b.dataset.a === 'remove' && !confirm('Remover esta música da fila?')) return;
+function renderQueue(){
+  const Q = ST?.queue || [], adm = unlocked();
+  const v = $('#v-queue'); v.classList.toggle('editing', !!EDIT);
+  $('#qEdit').classList.toggle('hidden', !adm || Q.length < 2 || !!EDIT);
+  $('#saveBar').classList.toggle('hidden', !EDIT);
+  if (EDIT) {
+    // reservas novas que chegaram durante a edição entram no fim
+    const known = new Set(EDIT.order.map(q => q.id)); for (const q of Q) if (!known.has(q.id) && !EDIT.removed.has(q.id)) EDIT.order.push(q);
+    const live = new Set(Q.map(q => q.id)); EDIT.order = EDIT.order.filter(q => live.has(q.id));
+    $('#qInfo').textContent = 'Use ▲ ▼ e depois Salvar';
+    $('#qEmpty').classList.toggle('hidden', EDIT.order.length > 0);
+    $('#qList').innerHTML = EDIT.order.map((q, i) => rowHTML(q, i,
+      `${i > 0 ? `<button data-e="up" data-i="${i}">▲</button>` : ''}${i < EDIT.order.length - 1 ? `<button data-e="down" data-i="${i}">▼</button>` : ''}<button data-e="del" data-i="${i}">✕</button>`)).join('');
+    return;
+  }
+  $('#qInfo').textContent = Q.length ? `${Q.length} música${Q.length === 1 ? '' : 's'} na fila` : '';
+  $('#qEmpty').classList.toggle('hidden', Q.length > 0);
+  $('#qList').innerHTML = Q.map((q, i) => rowHTML(q, i,
+    `${adm && i > 0 ? `<button data-a="top" data-id="${q.id}" title="Passar para o início">⤒</button>` : ''}${adm || isMine(q.id) ? `<button data-a="remove" data-id="${q.id}" title="Remover">✕</button>` : ''}`)).join('');
+}
+$('#qList').addEventListener('click', async e => {
+  const eb = e.target.closest('button[data-e]');
+  if (eb && EDIT) { vib(); const i = +eb.dataset.i, o = EDIT.order;
+    if (eb.dataset.e === 'up' && i > 0) [o[i - 1], o[i]] = [o[i], o[i - 1]];
+    else if (eb.dataset.e === 'down' && i < o.length - 1) [o[i + 1], o[i]] = [o[i], o[i + 1]];
+    else if (eb.dataset.e === 'del') { EDIT.removed.add(o[i].id); o.splice(i, 1); }
+    renderQueue(); return; }
+  const b = e.target.closest('button[data-a]'); if (!b) return; vib();
+  if (b.dataset.a === 'remove') {
+    if (!confirm('Remover esta música da fila?')) return;
+    const r = await api('/api/remove-own', {id:b.dataset.id, cid:CID, token:TOKEN}); toast(r.msg, r.ok ? 'ok' : 'err'); return; }
   cmd(b.dataset.a, b.dataset.id); });
+$('#qEdit').addEventListener('click', () => { if (!unlocked()) { askPin(() => $('#qEdit').click()); return; } EDIT = {order:[...(ST?.queue || [])], removed:new Set()}; renderQueue(); });
+$('#qCancel').addEventListener('click', () => { EDIT = null; renderQueue(); });
+$('#qSave').addEventListener('click', async () => { if (!EDIT) return; vib();
+  const arg = {order:EDIT.order.map(q => q.id), removed:[...EDIT.removed]};
+  if (!unlocked()) { askPin(() => $('#qSave').click()); return; }
+  const r = await api('/api/cmd', {cmd:'reorder', arg, token:TOKEN});
+  if (r.auth) { setToken(''); askPin(() => $('#qSave').click()); return; }
+  EDIT = null; renderQueue(); toast(r.ok ? 'Fila atualizada para todos' : 'Não foi possível salvar', r.ok ? 'ok' : 'err'); });
 
 renderDigits(); connect();
 if (TOKEN) api('/api/auth', {token:TOKEN}).then(r => { if (!r.ok) setToken(''); });

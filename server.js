@@ -176,7 +176,8 @@ const uid = () => crypto.randomBytes(5).toString('hex');
 function songInfo(code) { const s = CAT.get(code); return s ? { title: s.title, artist: s.artist } : { title: '', artist: '' }; }
 function publicState() {
   if (S.waitUntil && !S.queue.length) cancelWait();
-  return { type: 'state', queue: S.queue, current: S.current, paused: S.paused, stopped: S.stopped,
+  const pub = it => it && (({ owner, ...rest }) => rest)(it);
+  return { type: 'state', queue: S.queue.map(pub), current: pub(S.current), paused: S.paused, stopped: S.stopped,
     waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
     title: CFG.title, version: VERSION, locked: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
@@ -210,16 +211,16 @@ function maybeStart() { if (!S.current && !S.waitUntil && !S.stopped && S.queue.
 const posOf = it => S.current && S.current.id === it.id ? 0 : S.queue.indexOf(it) + 1;
 function label(it) { return it.type === 'yt' ? `YouTube · ${it.title}` : `${it.code} · ${it.title || 'sem nome'}`; }
 
-function reserveLocal(rawCode, by) {
+function reserveLocal(rawCode, by, cid) {
   const code = String(rawCode || '').replace(/\D/g, '').slice(-5).padStart(5, '0');
   if (!/^\d{5}$/.test(code) || code === '00000') return { ok: false, msg: 'Código inválido' };
   const f = FILES.get(code), s = CAT.get(code);
   if (!f) return { ok: false, msg: s ? `Sem vídeo na pasta: ${code} · ${s.title}` : `Código ${code} não encontrado` };
   if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — só toca no RPS` };
-  const it = { id: uid(), type: 'local', code, ...songInfo(code), by: String(by || '').slice(0, 24), ext: f.ext };
+  const it = { id: uid(), type: 'local', code, ...songInfo(code), by: String(by || '').slice(0, 24), ext: f.ext, owner: String(cid || '').slice(0, 64) };
   S.queue.push(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
-  return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it) };
+  return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it), id: it.id };
 }
 function ytIdFrom(s) {
   s = String(s || '').trim();
@@ -240,10 +241,10 @@ async function reserveYt(body) {
   if (!id) return { ok: false, msg: 'Link do YouTube inválido' };
   let title = String(body.title || ''), channel = String(body.channel || '');
   if (!title) { try { const j = await getJSON(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`); title = j.title || ''; channel = j.author_name || ''; } catch { title = 'Vídeo do YouTube'; } }
-  const it = { id: uid(), type: 'yt', yt: id, title: title.slice(0, 140), artist: channel.slice(0, 80), by: String(body.by || '').slice(0, 24) };
+  const it = { id: uid(), type: 'yt', yt: id, title: title.slice(0, 140), artist: channel.slice(0, 80), by: String(body.by || '').slice(0, 24), owner: String(body.cid || '').slice(0, 64) };
   S.queue.push(it); maybeStart(); broadcastState();
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
-  return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it) };
+  return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it), id: it.id };
 }
 const decodeHtml = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 async function ytSearch(q) {
@@ -273,6 +274,13 @@ function command(cmd, arg) {
     case 'up': { const i = S.queue.findIndex(q => q.id === arg); if (i > 0) [S.queue[i - 1], S.queue[i]] = [S.queue[i], S.queue[i - 1]]; break; }
     case 'top': { const i = S.queue.findIndex(q => q.id === arg); if (i > 0) S.queue.unshift(...S.queue.splice(i, 1)); break; }
     case 'clearQueue': S.queue.length = 0; break;
+    case 'reorder': {
+      const order = Array.isArray(arg?.order) ? arg.order : [], removed = new Set(Array.isArray(arg?.removed) ? arg.removed : []);
+      const byId = new Map(S.queue.map(q => [q.id, q])), seen = new Set(), next = [];
+      for (const id of order) { const q = byId.get(id); if (q && !removed.has(id) && !seen.has(id)) { next.push(q); seen.add(id); } }
+      for (const q of S.queue) if (!seen.has(q.id) && !removed.has(q.id)) next.push(q); // reservas feitas enquanto alguém organizava vão para o fim
+      S.queue = next; break;
+    }
     case 'zeroPartial': STATS.partial = 0; saveStats(); break;
     default: return false;
   }
@@ -355,7 +363,14 @@ const server = http.createServer(async (req, res) => {
       if (['/api/config', '/api/rescan', '/api/update', '/api/quit'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
-      if (p === '/api/reserve') return json(res, reserveLocal(b.code, b.by));
+      if (p === '/api/reserve') return json(res, reserveLocal(b.code, b.by, b.cid));
+      if (p === '/api/remove-own') {
+        const i = S.queue.findIndex(q => q.id === b.id);
+        if (i < 0) return json(res, { ok: false, msg: 'Essa música já não está na fila' });
+        const q = S.queue[i];
+        if (!(q.owner && q.owner === String(b.cid || '')) && !canControl(req, b)) return json(res, { ok: false, msg: 'Só quem reservou (ou quem tem a senha) pode remover' }, 403);
+        S.queue.splice(i, 1); broadcastState(); return json(res, { ok: true, msg: `Removida: ${label(q)}` });
+      }
       if (p === '/api/reserve-yt') return json(res, await reserveYt(b));
       if (p === '/api/cmd') return json(res, { ok: command(b.cmd, b.arg) });
       if (p === '/api/ended') {
