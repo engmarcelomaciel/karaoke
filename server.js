@@ -17,8 +17,10 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 /* ---------------- configuração ---------------- */
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
-const LEARN_MODE = process.argv.includes('--aprender'); // chamado pela tarefa agendada do Windows
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', tvName: 'TV', learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
+const LEARN_MODE = process.argv.includes('--aprender');
+const IS_ANDROID = process.argv.includes('--android'); // app do celular (Node embutido)
+const ARG_IP = (process.argv.find(a => a.startsWith('--lan-ip=')) || '').slice(9); // chamado pela tarefa agendada do Windows
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, githubToken: '', tvName: 'TV', remoteServer: '', audioDelayMs: 0, learn: true, learnMax: 90, learnTime: '23:30', learnReserve: 20, quotaPerDay: 100, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -173,6 +175,8 @@ async function scanVideos() {
       if (!prev || RANK[kind] > RANK[prev.kind]) m.set(code, { path: p, kind, ext, name: e.name });
     }
   }
+  /* vídeos do computador de casa (app do celular): entram depois dos locais */
+  for (const [code, f] of REMOTE.files) if (!m.has(code) || RANK[f.kind] > RANK[m.get(code).kind]) m.set(code, f);
   const ds = [];
   for (const d of CFG.videoDirs) {
     cnt = { video: 0, rps: 0, other: 0 };
@@ -184,7 +188,7 @@ async function scanVideos() {
   const iniChanged = inis.size !== INI_FROM_SCAN.size || [...inis].some(f => !INI_FROM_SCAN.has(f));
   INI_FROM_SCAN = inis;
   if (iniChanged) { refreshIniList(); if (loadCatalog(false)) broadcastState(); }
-  const changed = m.size !== FILES.size || [...m].some(([k, v]) => FILES.get(k)?.path !== v.path);
+  const changed = m.size !== FILES.size || [...m].some(([k, v]) => FILES.get(k)?.path !== v.path || FILES.get(k)?.kind !== v.kind);
   FILES = m; lastScan = Date.now(); scanning = false;
   if (changed || filesJSON === '{}') {
     filesV++;
@@ -197,11 +201,63 @@ async function scanVideos() {
 }
 function counts() { let v = 0, r = 0, o = 0; for (const f of FILES.values()) f.kind === 'video' ? v++ : f.kind === 'rps' ? r++ : o++; return { video: v, rps: r, other: o }; }
 
+/* ---------------- computador de casa (app do celular toca os vídeos dele pela rede) ---------------- */
+const REMOTE = { base: '', files: new Map(), fails: 0, at: 0, msg: '', scanning: false };
+function httpGetText(url, ms = 1500) {
+  return new Promise((res, rej) => {
+    const rq = http.get(url, { timeout: ms }, r => { if (r.statusCode !== 200) { r.resume(); return rej(new Error('HTTP ' + r.statusCode)); } let b = ''; r.setEncoding('utf8'); r.on('data', d => b += d); r.on('end', () => res(b)); });
+    rq.on('error', rej); rq.on('timeout', () => rq.destroy(new Error('tempo esgotado')));
+  });
+}
+async function remoteRefresh() {
+  if (!REMOTE.base) return false;
+  try {
+    const j = JSON.parse(await httpGetText(REMOTE.base + '/api/files', 6000));
+    if (typeof j.video !== 'string') throw new Error('não é um karaokê');
+    const m = new Map();
+    for (const [k, list] of [['video', j.video], ['other', j.other], ['rps', j.rps]]) for (const c of (list ? list.split(',') : [])) if (c) m.set(c, { remote: true, path: 'remoto:' + c, kind: k, ext: 'mp4', name: c });
+    const before = REMOTE.files.size; REMOTE.files = m; REMOTE.fails = 0; REMOTE.at = Date.now();
+    REMOTE.msg = `Conectado ao computador ${REMOTE.base.replace(/^http:\/\//, '')} — ${[...m.values()].filter(f => f.kind === 'video').length.toLocaleString('pt-BR')} vídeos`;
+    if (before !== m.size) { log(REMOTE.msg); await scanVideos(); }
+    return true;
+  } catch (e) {
+    if (++REMOTE.fails >= 3 && REMOTE.files.size) { REMOTE.files = new Map(); REMOTE.msg = 'Computador da casa desconectado'; log(REMOTE.msg); await scanVideos(); }
+    return false;
+  }
+}
+/* procura o karaokê do computador na mesma rede (porta 8080) */
+async function remoteDiscover() {
+  if (REMOTE.scanning) return; REMOTE.scanning = true;
+  try {
+    if (CFG.remoteServer) { REMOTE.base = /^https?:/.test(CFG.remoteServer) ? CFG.remoteServer.replace(/\/+$/, '') : `http://${CFG.remoteServer}${/:\d+$/.test(CFG.remoteServer) ? '' : ':8080'}`; await remoteRefresh(); return; }
+    const me = lanIp(); const m = /^(\d+\.\d+\.\d+)\.(\d+)$/.exec(me); if (!m) { REMOTE.msg = 'Sem rede Wi-Fi para procurar o computador'; return; }
+    REMOTE.msg = 'Procurando o computador da casa…';
+    const hosts = []; for (let i = 1; i < 255; i++) if (String(i) !== m[2]) hosts.push(`${m[1]}.${i}`);
+    let found = '';
+    for (let i = 0; i < hosts.length && !found; i += 64) {
+      await Promise.all(hosts.slice(i, i + 64).map(async h => { try { const t = await httpGetText(`http://${h}:8080/api/state-ping`, 900); if (t.includes('"karaoke"')) found = found || h; } catch {} }));
+    }
+    if (found) { REMOTE.base = `http://${found}:8080`; await remoteRefresh(); } else { REMOTE.msg = 'Computador da casa não encontrado nesta rede (o karaokê precisa estar aberto nele)'; }
+  } finally { REMOTE.scanning = false; }
+}
+function remoteActive() { return IS_ANDROID || !!CFG.remoteServer; }
+function proxyRemoteVideo(req, res, code) {
+  const headers = {}; if (req.headers.range) headers.range = req.headers.range;
+  const rq = http.get(`${REMOTE.base}/video/${code}`, { headers }, r => {
+    const h = {}; for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (r.headers[k]) h[k] = r.headers[k];
+    h['cache-control'] = 'no-store'; res.writeHead(r.statusCode, h); r.pipe(res);
+  });
+  rq.on('error', () => { if (!res.headersSent) { res.writeHead(502); } res.end(); });
+  req.on('close', () => rq.destroy());
+}
+
 /* ---------------- rede / QR ---------------- */
 function lanIp() {
   if (CFG.lanIp) return CFG.lanIp;
+  if (ARG_IP) return ARG_IP;
   const cands = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+  let ifs = {}; try { ifs = os.networkInterfaces(); } catch {}
+  for (const [name, list] of Object.entries(ifs)) {
     if (/vethernet|virtualbox|vmware|wsl|docker|hyper-v|loopback|tailscale|zerotier|hamachi/i.test(name)) continue;
     for (const a of list || []) if (a.family === 'IPv4' && !a.internal) cands.push(a.address);
   }
@@ -229,7 +285,7 @@ function publicState() {
   const pub = it => it && (({ owner, ...rest }) => rest)(it);
   return { type: 'state', queue: S.queue.map(pub), current: pub(S.current), paused: S.paused, stopped: S.stopped,
     waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
-    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), tvName: CFG.tvName || 'TV', screenFormat: CFG.screenFormat, videoFit: CFG.videoFit, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
+    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), tvName: CFG.tvName || 'TV', android: IS_ANDROID, audioDelayMs: +CFG.audioDelayMs || 0, screenFormat: CFG.screenFormat, videoFit: CFG.videoFit, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
 const clients = new Set();
 function send(res, obj) { try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {} }
@@ -670,6 +726,7 @@ function json(res, obj, code = 200) { const b = Buffer.from(JSON.stringify(obj))
 function serveVideo(req, res, code) {
   const f = FILES.get(code);
   if (!f || f.kind === 'rps') { res.writeHead(404); return res.end(); }
+  if (f.remote) return proxyRemoteVideo(req, res, code);
   fs.stat(f.path, (err, st) => {
     if (err) { res.writeHead(404); return res.end(); }
     const type = MIME[f.ext] || 'application/octet-stream', size = st.size, range = req.headers.range;
@@ -689,6 +746,7 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   try {
     if (req.method === 'GET') {
+      if (p === '/api/state-ping') return json(res, { karaoke: true, version: VERSION, title: CFG.title, android: IS_ANDROID });
       if (p === '/' || p === '/tv') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page('tv.html')); }
       if (p === '/m' || p === '/m/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page('m.html')); }
       if (p === '/api/catalog') {
@@ -709,7 +767,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/yt') return json(res, await ytSearch(String(u.searchParams.get('q') || '').slice(0, 120)));
       if ((p === '/api/config' || p === '/api/browse') && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
-      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', githubToken: CFG.githubToken ? '••••' + CFG.githubToken.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), learn: learnStatus(), bad: badCounts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
+      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', githubToken: CFG.githubToken ? '••••' + CFG.githubToken.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), android: IS_ANDROID, remote: { active: remoteActive(), base: REMOTE.base, msg: REMOTE.msg }, learn: learnStatus(), bad: badCounts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
       if (p === '/api/browse') return json(res, await browse(u.searchParams.get('path') || '', u.searchParams.get('mode') || 'dir'));
       if (p.startsWith('/video/')) return serveVideo(req, res, p.slice(7, 12));
       if (p === '/api/events') {
@@ -729,7 +787,7 @@ const server = http.createServer(async (req, res) => {
         if (!a.ok) return json(res, { ok: false, msg: a.msg || 'Senha incorreta' }, 403);
         log('Desligado pelo celular (' + req.socket.remoteAddress + ')'); json(res, { ok: true }); setTimeout(quitAll, 300); return;
       }
-      if (['/api/config', '/api/rescan', '/api/update', '/api/quit', '/api/learn', '/api/naogostei-reset', '/api/share'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
+      if (['/api/config', '/api/rescan', '/api/update', '/api/quit', '/api/learn', '/api/naogostei-reset', '/api/share', '/api/remote-scan'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
       if (p === '/api/reserve') return json(res, await reserveLocal(b.code, b.by, b.cid));
@@ -755,6 +813,7 @@ const server = http.createServer(async (req, res) => {
         if (b.scheduled) { learn(false); return json(res, { ok: true }); }
         return json(res, { ok: true, learn: learnStatus() });
       }
+      if (p === '/api/remote-scan') { CFG.remoteServer = String(b.remoteServer || '').trim(); saveCfg(); REMOTE.base = ''; await remoteDiscover(); return json(res, { ok: !!REMOTE.files.size, msg: REMOTE.msg }); }
       if (p === '/api/share') return json(res, { ...(await shareYoutube()), learn: learnStatus() });
       if (p === '/api/naogostei-reset') { BAD = { yt: {}, local: {} }; saveBad(); return json(res, { ok: true, bad: badCounts() }); }
       if (p === '/api/ended') {
@@ -788,6 +847,9 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.pin === 'string') CFG.pin = b.pin.trim().slice(0, 20);
         if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
         if (typeof b.ytFallback === 'boolean') CFG.ytFallback = b.ytFallback;
+        if (b.onlyIp && typeof b.lanIp === 'string') { CFG.lanIp = b.lanIp.trim(); saveCfg(); broadcastState(); return json(res, { ok: true }); } // app do celular: IP mudou
+        if (typeof b.remoteServer === 'string' && b.remoteServer.trim() !== CFG.remoteServer) { CFG.remoteServer = b.remoteServer.trim(); REMOTE.base = ''; REMOTE.files = new Map(); setTimeout(remoteDiscover, 300); }
+        if (b.audioDelayMs != null) CFG.audioDelayMs = Math.max(0, Math.min(2000, Math.round(+b.audioDelayMs || 0)));
         if (typeof b.learn === 'boolean') CFG.learn = b.learn;
         if (typeof b.tvName === 'string') CFG.tvName = b.tvName.trim().slice(0, 24) || 'TV';
         if (typeof b.githubToken === 'string' && !b.githubToken.startsWith('••••')) CFG.githubToken = b.githubToken.trim();
@@ -855,7 +917,8 @@ function download(url, dest, redirects = 6) {
 let checking = false;
 async function checkUpdate(manual) {
   if (checking || UPD.state === 'restart' || UPD.state === 'restarting') return; if (!manual && !CFG.autoUpdate) return;
-  if (!process.pkg || process.platform !== 'win32') { UPD = { ...UPD, state: 'off', msg: 'A atualização automática funciona só no Karaoke.exe do Windows.' }; return; }
+  if (IS_ANDROID) { UPD = { ...UPD, state: 'off', msg: 'No celular, o app avisa quando tem versão nova (baixar o .apk).' }; return; }
+  if (!process.pkg || process.platform !== 'win32') { UPD = { ...UPD, state: 'off', msg: process.pkg ? 'No Mac/Linux, baixe a versão nova em github.com/engmarcelomaciel/karaoke/releases' : 'A atualização automática funciona só no Karaoke.exe do Windows.' }; return; }
   if (!/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) { UPD = { ...UPD, state: 'off', msg: 'Repositório de atualização não configurado.' }; return; }
   checking = true;
   try {
@@ -931,6 +994,7 @@ function guessVideoDir() {
 }
 let browserPid = 0;
 function quitAll() {
+  if (IS_ANDROID) { broadcast({ type: 'cmd', cmd: 'androidExit' }); return; } // o app fecha a si mesmo
   log('Fechando o karaokê…');
   const done = () => { server.close(); setTimeout(() => process.exit(0), 200); };
   if (process.platform === 'win32') {
@@ -942,8 +1006,22 @@ function quitAll() {
     setTimeout(done, 6000);
   } else done();
 }
+function openBrowserUnix() {
+  const url = `http://localhost:${CFG.port}/`, prof = path.join(os.homedir(), '.karaoke-tv');
+  const flags = [`--user-data-dir=${prof}`, '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', CFG.kiosk ? '--kiosk' : '--start-fullscreen', url];
+  if (process.platform === 'darwin') {
+    const apps = ['/Applications/Google Chrome.app', '/Applications/Microsoft Edge.app', '/Applications/Chromium.app', path.join(os.homedir(), 'Applications/Google Chrome.app')];
+    const app = apps.find(a => { try { return fs.statSync(a).isDirectory(); } catch { return false; } });
+    const ch = app ? spawn('open', ['-na', app, '--args', ...flags], { detached: true, stdio: 'ignore' }) : spawn('open', [url], { detached: true, stdio: 'ignore' });
+    ch.on('error', () => {}); ch.unref(); return;
+  }
+  const tryRun = list => { if (!list.length) { const x = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }); x.on('error', () => {}); x.unref(); return; }
+    const ch = spawn(list[0], flags, { detached: true, stdio: 'ignore' }); ch.on('error', () => tryRun(list.slice(1))); ch.unref(); };
+  tryRun(['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge']);
+}
 function openBrowser() {
-  if (!CFG.openBrowser || process.platform !== 'win32') return;
+  if (!CFG.openBrowser || IS_ANDROID) return;
+  if (process.platform !== 'win32') return openBrowserUnix();
   const L = process.env.LOCALAPPDATA || '', PF = process.env.ProgramFiles || 'C:\\Program Files', PF86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
   const cands = [path.join(PF, 'Google\\Chrome\\Application\\chrome.exe'), path.join(PF86, 'Google\\Chrome\\Application\\chrome.exe'), path.join(L, 'Google\\Chrome\\Application\\chrome.exe'),
     path.join(PF86, 'Microsoft\\Edge\\Application\\msedge.exe'), path.join(PF, 'Microsoft\\Edge\\Application\\msedge.exe')];
@@ -997,6 +1075,7 @@ server.on('listening', async () => {
   setInterval(() => { if (loadCatalog(false)) broadcastState(); }, 30000);
   setInterval(() => scanVideos(), 300000);
   setTimeout(syncExtraCatalog, 20000); setInterval(syncExtraCatalog, 12 * 3600000);
+  if (remoteActive()) { setTimeout(remoteDiscover, 2000); setInterval(() => { if (REMOTE.base && REMOTE.fails < 3) remoteRefresh(); else remoteDiscover(); }, 60000); }
   if (CFG.githubToken) { setTimeout(shareYoutube, 90000); setInterval(shareYoutube, 12 * 3600000); }
   checkLearnTask();
   setInterval(() => { const d = new Date(); if (CFG.learn !== false && d.getHours() * 60 + d.getMinutes() >= learnMinutes() && LEARN.lastDay !== today()) learn(false); }, 60000);

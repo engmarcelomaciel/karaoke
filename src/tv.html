@@ -208,6 +208,11 @@ body.playing #toast{top:calc(var(--u)*26)}
         <span id="updInfo"></span><button class="btn sec sm" id="btnUpd">Procurar atualização</button></div>
       <p style="grid-column:1/-1;font-size:calc(var(--u)*1.35)" id="cfInfo"></p>
       <h3>Tela e vídeos</h3>
+      <label>Atraso do som (milissegundos) — para alinhar o som com a imagem quando ela é espelhada para a TV<input type="number" id="cfDelay" min="0" max="2000" step="50"></label>
+      <div class="remoteBox" style="grid-column:1/-1;display:none;gap:calc(var(--u)*1);align-items:end;grid-template-columns:1fr auto">
+        <label>Computador da casa (vazio = procurar sozinho na rede). Ex.: 192.168.0.10<input type="text" id="cfRemote" spellcheck="false" placeholder="procurar sozinho"></label>
+        <button class="btn sec sm" id="btnRemote">Procurar agora</button>
+        <span id="remoteInfo" style="grid-column:1/-1;color:var(--muted);font-size:calc(var(--u)*1.3)"></span></div>
       <label>Formato da tela<select id="cfScreen"><option value="auto">Tela inteira (como está)</option><option value="16:9">16:9 — TV / monitor HD, Full HD, 4K</option><option value="4:3">4:3 — TV / monitor antigo</option><option value="21:9">21:9 — ultra-wide</option></select></label>
       <label>Vídeos antigos (4:3)<select id="cfFit"><option value="contain">Proporção original (faixas pretas nos lados)</option><option value="stretchOld">Esticar os antigos para preencher a tela</option><option value="zoomOld">Ampliar os antigos (corta um pouco em cima e embaixo, sem distorcer)</option><option value="fill">Esticar todos os vídeos para preencher</option></select></label>
       <p style="grid-column:1/-1;font-size:calc(var(--u)*1.25);color:var(--muted);margin:0">Use “16:9” para simular aqui no ultra-wide como vai ficar na TV. Vale para os vídeos da pasta; os do YouTube sempre mantêm a proporção.</p>
@@ -315,7 +320,8 @@ function connect(){
   es.onmessage = ev => { const m = JSON.parse(ev.data);
     if (m.type === 'state') onState(m);
     else if (m.type === 'toast') toast(m.msg, m.kind);
-    else if (m.type === 'cmd' && m.cmd === 'restart' && current && current.id === m.id) restartLocal(); };
+    else if (m.type === 'cmd' && m.cmd === 'restart' && current && current.id === m.id) restartLocal();
+    else if (m.type === 'cmd' && m.cmd === 'androidExit' && window.KaraokeAndroid) KaraokeAndroid.exit(); };
 }
 let LOADED_VER = null;
 /* formato da tela (simula 16:9 / 4:3 num monitor diferente) e ajuste dos vídeos antigos */
@@ -334,6 +340,8 @@ function applyFit(){
 addEventListener('resize', applyScreen);
 $('#video').addEventListener('loadedmetadata', applyFit);
 function onState(m){
+  if (delayNode && m.audioDelayMs != null) delayNode.delayTime.value = m.audioDelayMs / 1000;
+  document.documentElement.classList.toggle('android', !!m.android);
   if (m.tvName !== favName) { favName = m.tvName; loadTvFav(); } else updFavBtn();
   $('#ctlDislike').classList.toggle('hidden', m.current?.type !== 'yt');
   if (m.screenFormat && m.screenFormat !== SCREEN) { SCREEN = m.screenFormat; applyScreen(); }
@@ -375,6 +383,7 @@ const WORKLET_TAIL = `class PitchShift extends AudioWorkletProcessor{static get 
 constructor(){super();this.core=new ShifterCore(sampleRate);}
 process(inputs,outputs,p){const o=outputs[0];if(!o||!o.length)return true;const i=inputs[0];this.core.process(i&&i.length?i:[null,null],o,p.ratio[0]);return true;}}
 registerProcessor('pitch-shift',PitchShift);`;
+let delayNode = null;
 async function initAudio(){
   try {
     actx = new AudioContext();
@@ -388,8 +397,9 @@ async function initAudio(){
       shift.onaudioprocess = ev => { const i = ev.inputBuffer, o = ev.outputBuffer;
         core.process([i.getChannelData(0), i.numberOfChannels > 1 ? i.getChannelData(1) : i.getChannelData(0)], [o.getChannelData(0), o.getChannelData(1)], spRatio.v); };
     }
-    gainNode = actx.createGain();
-    actx.createMediaElementSource(video).connect(shift).connect(gainNode).connect(actx.destination);
+    gainNode = actx.createGain(); delayNode = actx.createDelay(2.5); // atraso do som para alinhar com imagem espelhada
+    delayNode.delayTime.value = (ST?.audioDelayMs || 0) / 1000;
+    actx.createMediaElementSource(video).connect(shift).connect(gainNode).connect(delayNode).connect(actx.destination);
     video.volume = 1;
   } catch (e) { console.warn('áudio', e); actx = null; }
   checkUnlock();
@@ -698,7 +708,8 @@ async function openSetup(keepDraft){
   if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c); renderLearn(c.learn, c.bad);
   if (!keepDraft) { $('#cfScreen').value = c.screenFormat || 'auto'; $('#cfFit').value = c.videoFit || 'contain'; }
-  if (!keepDraft) $('#cfTvName').value = c.tvName || 'TV';
+  if (!keepDraft) { $('#cfTvName').value = c.tvName || 'TV'; $('#cfDelay').value = c.audioDelayMs || 0; $('#cfRemote').value = c.remoteServer || ''; }
+  document.querySelector('.remoteBox').style.display = c.remote?.active || c.android ? 'grid' : 'none'; $('#remoteInfo').textContent = c.remote?.msg || '';
   if (!keepDraft) { $('#cfLearnTime').value = c.learnTime || '23:30'; $('#cfGh').value = c.githubToken || ''; }
   if (!keepDraft) { $('#cfLearn').checked = c.learn?.enabled !== false; $('#cfExtra').checked = c.extraCatalog !== false; }
   $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
@@ -707,10 +718,11 @@ async function openSetup(keepDraft){
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, tvName:$('#cfTvName').value, githubToken:$('#cfGh').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, learnTime:$('#cfLearnTime').value, tvName:$('#cfTvName').value, audioDelayMs:+$('#cfDelay').value, remoteServer:$('#cfRemote').value, githubToken:$('#cfGh').value, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
+$('#btnRemote').onclick = async () => { toast('Procurando o computador da casa…'); const r = await api('/api/remote-scan', {remoteServer:$('#cfRemote').value}); $('#remoteInfo').textContent = r.msg || ''; toast(r.msg || 'Pronto', r.ok ? 'ok' : 'err'); };
 // formato da tela e ajuste dos vídeos: valem na hora, sem precisar clicar em Salvar
 ['#cfScreen', '#cfFit'].forEach(id => $(id).addEventListener('change', async () => {
   await api('/api/config', {screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
