@@ -454,8 +454,12 @@ function getBuf(url) {
 }
 async function syncExtraCatalog() {
   if (CFG.extraCatalog === false || !/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) return;
-  let changed = false;
-  for (const name of EXTRA_NAMES) {
+  let changed = false, names = EXTRA_NAMES;
+  try { // a lista de arquivos complementares fica no GitHub: novos catálogos chegam sem precisar de versão nova
+    const l = (await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/lista.txt`)).toString('utf8').split(/\r?\n/).map(x => x.trim()).filter(x => /^dados[ _-]?ct[\w.-]*\.ini$/i.test(x));
+    if (l.length) names = l;
+  } catch {}
+  for (const name of names) {
     try {
       const buf = await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/${name}`);
       if (buf.length < 30 || !/^\[\d{3,5}\]/m.test(buf.toString('utf8'))) continue;
