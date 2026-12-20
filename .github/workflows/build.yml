@@ -1,0 +1,40 @@
+name: Build Karaoke.exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Montar páginas
+        run: bash build.sh
+
+      - name: Gerar Karaoke.exe (Windows x64)
+        run: npx pkg . -t node22-win-x64 -o dist/Karaoke.exe
+
+      - name: Ler versão
+        id: v
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar release v${{ steps.v.outputs.version }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: Karaokê ${{ steps.v.outputs.version }}
+          files: dist/Karaoke.exe
+          make_latest: true
