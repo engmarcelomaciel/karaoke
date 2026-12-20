@@ -200,6 +200,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <label>Senha dos comandos no celular (vazio = sem senha)<input type="text" id="cfPin" maxlength="20" spellcheck="false" autocomplete="off" placeholder="ex.: 1234"></label>
       <label class="chk"><input type="checkbox" id="cfResetTom"> Voltar o tom ao normal a cada música</label>
       <label class="chk"><input type="checkbox" id="cfFair"> Fila justa: intercalar os cantores</label>
+      <label class="chk" style="grid-column:1/-1"><input type="checkbox" id="cfYtFb"> Músicas do catálogo sem vídeo (ou só em .rps): tocar a versão karaokê do YouTube</label>
       <div class="row" style="justify-content:flex-end"><button class="btn sec" id="btnRescan">Atualizar pastas</button><button class="btn" id="btnSave">Salvar</button></div>
       <div class="updBox"><label class="chk" style="font-size:calc(var(--u)*1.6)"><input type="checkbox" id="cfAutoUpd"> Atualizar o programa automaticamente</label>
         <span id="updInfo"></span><button class="btn sec sm" id="btnUpd">Procurar atualização</button></div>
@@ -444,7 +445,7 @@ video.addEventListener('ended', () => ended());
 video.addEventListener('error', () => { if (current?.type === 'local' && video.getAttribute('src')) ended('formato não suportado pelo navegador'); });
 video.addEventListener('timeupdate', () => { $('#progBar').style.width = video.duration ? (video.currentTime / video.duration * 100) + '%' : 0; if (current?.type === 'local') updatePrep(video.currentTime, video.duration || 0); });
 let nowTimer = 0;
-const itTitle = it => it.type === 'yt' ? `<span class="ytTag">YouTube</span> ${esc(it.title)}` : `<span class="code">${it.code}</span> ${esc(it.title || 'Música ' + it.code)}`;
+const itTitle = it => it.type === 'yt' ? `${it.code ? `<span class="code">${it.code}</span> ` : ''}<span class="ytTag">YouTube</span> ${esc(it.title)}` : `<span class="code">${it.code}</span> ${esc(it.title || 'Música ' + it.code)}`;
 function showNowCard(it){
   $('#nowCard').innerHTML = `<div class="nowLbl">Cantando agora${it.by ? ` · <span class="by">${esc(it.by)}</span>` : ''}</div>
     <div class="nowT">${itTitle(it)}</div><div class="nowA">${esc(it.artist || '')}</div>
@@ -492,8 +493,10 @@ const full = b => b ? b.padStart(5, '0') : '';
 function digitsHTML(buf){ let h = ''; const off = 5 - buf.length;
   for (let i = 0; i < 5; i++) { const typed = i >= off; h += `<b class="${typed ? 'on' : buf ? 'z' : ''}${i === 4 && !buf ? ' cur' : ''}">${typed ? buf[i - off] : buf ? '0' : ''}</b>`; }
   return h; }
+const viaYt = code => (!KIND.get(code) || KIND.get(code) === 'rps') && CAT.has(code) && ST?.ytFallback;
 function statusOf(code){
   const k = KIND.get(code);
+  if (viaYt(code)) return ['st-ok', '▶ Vai tocar pelo YouTube — aperte Enter'];
   if (!k) return ['st-err', '✕ Sem vídeo na pasta'];
   if (k === 'rps') return ['st-rps', '🔒 Arquivo .rps — só toca no RPS'];
   if (k === 'other') return ['st-rps', '▶ Formato antigo, pode não tocar'];
@@ -534,6 +537,7 @@ $('#digits').addEventListener('click', () => { unlock(); openKeypad(); });
 function typeDigit(d){ if (codeBuf.length >= 5) codeBuf = ''; codeBuf += d; sfx('key'); renderCode(); }
 function shakeDigits(){ for (const el of [$('#digits'), $('#miniDigits')]) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
 async function reserveCode(code){
+  if (viaYt(code.padStart(5, '0'))) toast('Procurando a versão karaokê no YouTube…');
   const r = await api('/api/reserve', {code});
   sfx(r.ok ? 'ok' : 'err'); if (!r.ok) shakeDigits();
   if (!r.ok || r.pos > 0) toast(r.ok ? `${r.msg} — ${r.pos}º na fila` : r.msg, r.ok ? 'ok' : 'err');
@@ -577,7 +581,7 @@ function renderResults(){
   const start = clamp(sel - Math.floor(per / 2), 0, Math.max(0, results.length - per));
   ul.innerHTML = results.slice(start, start + per).map((s, k) => { const i = start + k;
     if (s.kind === 'yt') return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><img src="${esc(s.thumb)}" alt=""><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.channel)}</div></div><span class="rs st-ok">tocar</span></li>`;
-    const k2 = KIND.get(s.code), [cls, lbl] = !k2 ? ['st-err', 'sem vídeo'] : k2 === 'rps' ? ['st-rps', '.rps'] : ['st-ok', 'tocar'];
+    const k2 = KIND.get(s.code), [cls, lbl] = viaYt(s.code) ? ['st-ok', 'YouTube'] : !k2 ? ['st-err', 'sem vídeo'] : k2 === 'rps' ? ['st-rps', '.rps'] : ['st-ok', 'tocar'];
     return `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span class="rc">${s.code}</span><div style="min-width:0"><div class="rt">${esc(s.title)}</div><div class="ra">${esc(s.artist)}${s.start ? ' · “' + esc(s.start) + '…”' : ''}</div></div><span class="rs ${cls}">${lbl}</span></li>`; }).join('');
 }
 async function reserveSel(){
@@ -610,14 +614,14 @@ function renderUpd(c){
 }
 async function openSetup(keepDraft){
   const c = await api('/api/config');
-  if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; }
+  if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c);
   $('#cfInfo').textContent = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: ${c.catalogSize.toLocaleString('pt-BR')} músicas${c.catalogFound ? ' (' + c.catalogFound + ')' : ' — Dados_Ct.Ini não encontrado'}`;
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;

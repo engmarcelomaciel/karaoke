@@ -17,7 +17,7 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 /* ---------------- configuração ---------------- */
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true,
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true,
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -186,7 +186,7 @@ function publicState() {
   const pub = it => it && (({ owner, ...rest }) => rest)(it);
   return { type: 'state', queue: S.queue.map(pub), current: pub(S.current), paused: S.paused, stopped: S.stopped,
     waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
-    title: CFG.title, version: VERSION, locked: !!CFG.pin, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
+    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
 const clients = new Set();
 function send(res, obj) { try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {} }
@@ -216,7 +216,7 @@ function startNow() { if (S.waitUntil) { cancelWait(); startNext(); return true;
 function maybeStartIdle() { if (!S.current && !S.queue.length) setTimeout(tryApplyUpdate, 3000); }
 function maybeStart() { if (!S.current && !S.waitUntil && !S.stopped && S.queue.length) startNext(); }
 const posOf = it => S.current && S.current.id === it.id ? 0 : S.queue.indexOf(it) + 1;
-function label(it) { return it.type === 'yt' ? `YouTube · ${it.title}` : `${it.code} · ${it.title || 'sem nome'}`; }
+function label(it) { return it.type === 'yt' ? `${it.code ? it.code + ' · ' : ''}${it.title} (YouTube)` : `${it.code} · ${it.title || 'sem nome'}`; }
 
 /* Fila justa: a 1ª música de cada cantor vem antes da 2ª de qualquer um, e assim por diante.
    O cantor é identificado pelo nome (sem acento/maiúscula); reservas sem nome formam um grupo só. */
@@ -231,12 +231,42 @@ function enqueue(it) {
   const at = rounds.findIndex(r => r > mine);
   if (at < 0) S.queue.push(it); else S.queue.splice(at, 0, it);
 }
-function reserveLocal(rawCode, by, cid) {
+/* Música do catálogo sem vídeo tocável na pasta (.rps ou ausente): procura a versão karaokê no YouTube.
+   O resultado fica guardado em karaoke-youtube.json para não gastar a cota da API de novo. */
+const YTC_FILE = path.join(BASE, 'karaoke-youtube.json');
+let YTC = readJSON(YTC_FILE, {});
+const saveYtc = () => { try { fs.writeFileSync(YTC_FILE, JSON.stringify(YTC)); } catch {} };
+const ytFallbackOn = () => !!(CFG.ytFallback && CFG.youtubeApiKey);
+async function ytForCode(code) {
+  const hit = YTC[code];
+  if (hit && hit.ids && hit.ids.length) return hit;
+  const s = CAT.get(code); if (!s) return { error: `Código ${code} não encontrado` };
+  const r = await ytSearch(`${s.title} ${s.artist}`.trim());
+  if (!r.ok) return { error: r.msg };
+  const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const words = norm(s.title).split(/\W+/).filter(w => w.length > 2);
+  const score = it => { const t = norm(it.title); return (/karaok|videok|playback|instrumental/.test(t) ? 10 : 0) + words.filter(w => t.includes(w)).length; };
+  const ids = r.items.map((it, i) => ({ it, sc: score(it) - i * 0.01 })).sort((a, b) => b.sc - a.sc).slice(0, 5).map(x => ({ id: x.it.id, title: x.it.title, channel: x.it.channel }));
+  if (!ids.length) return { error: `Não achei versão karaokê no YouTube para ${code} · ${s.title}` };
+  YTC[code] = { ids, at: Date.now() }; saveYtc();
+  log(`YouTube: ${code} · ${s.title} → ${ids[0].id} (${ids[0].title})`);
+  return YTC[code];
+}
+async function reserveLocal(rawCode, by, cid) {
   const code = String(rawCode || '').replace(/\D/g, '').slice(-5).padStart(5, '0');
   if (!/^\d{5}$/.test(code) || code === '00000') return { ok: false, msg: 'Código inválido' };
   const f = FILES.get(code), s = CAT.get(code);
-  if (!f) return { ok: false, msg: s ? `Sem vídeo na pasta: ${code} · ${s.title}` : `Código ${code} não encontrado` };
-  if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — só toca no RPS` };
+  if ((!f || f.kind === 'rps') && s && ytFallbackOn()) {
+    const y = await ytForCode(code);
+    if (!y.ids) return { ok: false, msg: y.error || 'Não foi possível buscar no YouTube' };
+    const it = { id: uid(), type: 'yt', yt: y.ids[0].id, alts: y.ids.map(x => x.id), code, title: s.title, artist: s.artist,
+      by: String(by || '').slice(0, 24), owner: String(cid || '').slice(0, 64) };
+    enqueue(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
+    if (it.by) toastAll(`${it.by} reservou ${code} · ${s.title} (YouTube)`, 'ok');
+    return { ok: true, msg: `Reservada pelo YouTube: ${code} · ${s.title}`, pos: posOf(it), id: it.id };
+  }
+  if (!f) return { ok: false, msg: s ? `Sem vídeo na pasta: ${code} · ${s.title}${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` : `Código ${code} não encontrado` };
+  if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — só toca no RPS${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` };
   const it = { id: uid(), type: 'local', code, ...songInfo(code), by: String(by || '').slice(0, 24), ext: f.ext, owner: String(cid || '').slice(0, 64) };
   enqueue(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
@@ -400,7 +430,7 @@ const server = http.createServer(async (req, res) => {
       if (['/api/config', '/api/rescan', '/api/update', '/api/quit'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
-      if (p === '/api/reserve') return json(res, reserveLocal(b.code, b.by, b.cid));
+      if (p === '/api/reserve') return json(res, await reserveLocal(b.code, b.by, b.cid));
       if (p === '/api/remove-own') {
         const i = S.queue.findIndex(q => q.id === b.id);
         if (i < 0) return json(res, { ok: false, msg: 'Essa música já não está na fila' });
@@ -412,6 +442,15 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/cmd') return json(res, { ok: command(b.cmd, b.arg) });
       if (p === '/api/ended') {
         if (S.current && S.current.id === b.id) {
+          const c = S.current;
+          if (b.error && c.type === 'yt' && c.alts && c.alts.indexOf(c.yt) + 1 < c.alts.length) {
+            const next = c.alts[c.alts.indexOf(c.yt) + 1];
+            if (c.code && YTC[c.code]) { YTC[c.code].ids = YTC[c.code].ids.filter(x => x.id !== c.yt); saveYtc(); } // descarta a versão que falhou
+            log(`YouTube: ${c.code || ''} ${c.yt} falhou (${b.error}); tentando ${next}`);
+            toastAll('Essa versão do YouTube não toca aqui — tentando outra…');
+            S.current = { ...c, id: uid(), yt: next }; broadcastState(); return json(res, { ok: true });
+          }
+          if (b.error && c.type === 'yt' && c.code && YTC[c.code]) { delete YTC[c.code]; saveYtc(); } // todas falharam: busca de novo na próxima vez
           if (b.error) toastAll(`Não foi possível tocar ${label(S.current)}: ${b.error}`, 'err');
           nextAfterSong();
         }
@@ -431,6 +470,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.resetTom === 'boolean') CFG.resetTom = b.resetTom;
         if (typeof b.pin === 'string') CFG.pin = b.pin.trim().slice(0, 20);
         if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
+        if (typeof b.ytFallback === 'boolean') CFG.ytFallback = b.ytFallback;
         if (b.gapSeconds != null) CFG.gapSeconds = Math.max(0, Math.min(300, Math.round(+b.gapSeconds || 0)));
         if (b.volume != null) CFG.volume = Math.max(0, Math.min(100, +b.volume || 0));
         saveCfg(); await scanVideos(); loadCatalog(true); broadcastState();
