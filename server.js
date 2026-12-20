@@ -390,7 +390,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST') {
       const b = await body(req);
-      if (p === '/api/quit' && !isLocal(req) && CFG.pin && canControl(req, b)) { json(res, { ok: true }); setTimeout(quitAll, 300); return; }
+      if (p === '/api/quit' && !isLocal(req)) {
+        // desligar pelo celular: só com senha configurada e digitada de novo nesta hora
+        if (!CFG.pin) return json(res, { ok: false, msg: 'Configure uma senha na TV para poder desligar pelo celular' }, 403);
+        const a = await auth(req, { pin: b.pin });
+        if (!a.ok) return json(res, { ok: false, msg: a.msg || 'Senha incorreta' }, 403);
+        log('Desligado pelo celular (' + req.socket.remoteAddress + ')'); json(res, { ok: true }); setTimeout(quitAll, 300); return;
+      }
       if (['/api/config', '/api/rescan', '/api/update', '/api/quit'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);

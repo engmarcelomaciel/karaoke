@@ -85,7 +85,8 @@ main{padding:14px 16px}
 .singer input[type=text]{flex:1 1 150px;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:rgba(0,0,0,.35);border:1.5px solid rgba(255,61,139,.5);border-radius:10px;padding:8px 10px;outline:none}
 .recent{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 .recent button{font:inherit;font-size:12.5px;color:var(--ink);padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
-.quitBtn{width:100%;margin-top:10px;background:linear-gradient(90deg,#ff5a6e,#c2185b)!important}
+.lockBar>span:last-child{display:flex;gap:6px;flex:none}
+.lockBar .qb{color:#ffb3bd;border-color:rgba(255,90,110,.45)}
 .empty{text-align:center;color:var(--dim);padding:28px 10px;font-size:14px;line-height:1.5}
 .ytTag{display:inline-block;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;background:#ff2a2a;color:#fff;vertical-align:2px}
 .by{color:var(--pink);font-weight:600}
@@ -122,8 +123,7 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
     <button data-c="tomUp" id="bTu">♯<small>tom +</small></button>
   </div>
   <div class="vals"><span id="vVol">Volume 80%</span><span id="vTom">Tom normal</span></div>
-  <button class="btn quitBtn hidden" id="mQuit">⏻ Desligar o karaokê</button>
-  <div class="lockBar hidden" id="lockBar"><span id="lockTxt">🔒 Comandos protegidos por senha</span><button id="lockBtn">Desbloquear</button></div>
+  <div class="lockBar hidden" id="lockBar"><span id="lockTxt">🔒 Comandos protegidos por senha</span><span><button id="lockBtn">Desbloquear</button><button class="qb hidden" id="mQuit" title="Desligar o karaokê">⏻</button></span></div>
 </section>
 
 <section class="singer" id="singer">
@@ -178,7 +178,7 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
 </nav>
 <div id="toast"></div>
 <div class="modal hidden" id="pinModal"><div class="card">
-  <h3>🔒 Senha dos comandos</h3><p>Reservar música é livre. Para pausar, pular, mudar volume/tom e mexer na fila, digite a senha.</p>
+  <h3 id="pinH">🔒 Senha dos comandos</h3><p id="pinP">Reservar música é livre. Para pausar, pular, mudar volume/tom e mexer na fila, digite a senha.</p>
   <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" maxlength="20">
   <div class="err" id="pinErr"></div>
   <div class="row"><button class="btn sec" id="pinCancel">Cancelar</button><button class="btn" id="pinOk">Entrar</button></div>
@@ -200,8 +200,16 @@ let TOKEN = ''; try { TOKEN = localStorage.getItem('karaoke.token') || ''; } cat
 const setToken = t => { TOKEN = t || ''; try { TOKEN ? localStorage.setItem('karaoke.token', TOKEN) : localStorage.removeItem('karaoke.token'); } catch {} renderLock(); renderQueue(); };
 const unlocked = () => !ST?.locked || !!TOKEN;
 let pinThen = null;
-function askPin(then){ pinThen = then; $('#pinErr').textContent = ''; $('#pinIn').value = ''; $('#pinModal').classList.remove('hidden'); setTimeout(() => $('#pinIn').focus(), 50); }
-async function submitPin(){ const r = await api('/api/auth', {pin:$('#pinIn').value});
+let pinMode = 'auth';
+function askPin(then, mode){ pinMode = mode || 'auth'; pinThen = then;
+  $('#pinH').textContent = pinMode === 'quit' ? '⏻ Desligar o karaokê' : '🔒 Senha dos comandos';
+  $('#pinP').textContent = pinMode === 'quit' ? 'A tela da TV e o servidor serão desligados. Digite a senha para confirmar.' : 'Reservar música é livre. Para pausar, pular, mudar volume/tom e mexer na fila, digite a senha.';
+  $('#pinOk').textContent = pinMode === 'quit' ? 'Desligar' : 'Entrar';
+  $('#pinErr').textContent = ''; $('#pinIn').value = ''; $('#pinModal').classList.remove('hidden'); setTimeout(() => $('#pinIn').focus(), 50); }
+async function submitPin(){
+  if (pinMode === 'quit') { const r = await api('/api/quit', {pin:$('#pinIn').value});
+    if (r.ok) { $('#pinModal').classList.add('hidden'); toast('Desligando o karaokê…', 'ok'); } else $('#pinErr').textContent = r.msg || 'Senha incorreta'; return; }
+  const r = await api('/api/auth', {pin:$('#pinIn').value});
   if (r.ok) { setToken(r.token); $('#pinModal').classList.add('hidden'); toast('Comandos desbloqueados', 'ok'); const t = pinThen; pinThen = null; t && t(); }
   else $('#pinErr').textContent = r.msg || 'Senha incorreta'; }
 $('#pinOk').addEventListener('click', submitPin);
@@ -405,8 +413,7 @@ $('#qSave').addEventListener('click', async () => { if (!EDIT) return; vib();
   if (r.auth) { setToken(''); askPin(() => $('#qSave').click()); return; }
   EDIT = null; renderQueue(); toast(r.ok ? 'Fila atualizada para todos' : 'Não foi possível salvar', r.ok ? 'ok' : 'err'); });
 
-$('#mQuit').addEventListener('click', async () => { if (!confirm('Desligar o karaokê? A tela da TV e o servidor serão fechados.')) return;
-  const r = await api('/api/quit', {token:TOKEN}); toast(r.ok ? 'Desligando o karaokê…' : (r.msg || 'Não foi possível'), r.ok ? 'ok' : 'err'); });
+$('#mQuit').addEventListener('click', () => askPin(null, 'quit'));
 renderSinger(); renderDigits(); connect();
 if (TOKEN) api('/api/auth', {token:TOKEN}).then(r => { if (!r.ok) setToken(''); });
 </script>
