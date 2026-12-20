@@ -156,9 +156,11 @@ O **número no nome do arquivo** é o código da música:
 
 - **Código:** teclado numérico para reservar pelo código.
 - **Buscar:** procura no catálogo inteiro pelo nome, artista ou trecho da letra. Cada música mostra uma etiqueta:
+  - O botão **"Só as que tocam"** esconde as que não tocam; toque nele para ver o catálogo inteiro.
   - 🟢 **Na pasta**: tem vídeo e toca normal;
   - 🔴 **YouTube**: vai tocar pelo YouTube;
   - **só .rps** / **sem vídeo**: não toca, a não ser que o YouTube esteja ativado.
+- **🎧 Prévia:** toque em *prévia* para ouvir a música no próprio celular antes de reservar. Toca o vídeo da pasta ou a versão do YouTube, e dá para reservar dali mesmo.
 - **Favoritos (☆):** toque na estrela para guardar a música.
   - Os favoritos ficam ligados ao **seu nome**: em outro celular, com o mesmo nome, eles aparecem de novo.
 - **YouTube:** busca direto no YouTube ou aceita um **link colado**.
@@ -233,14 +235,21 @@ Em **Configurações → YouTube: aprender sozinho**, o karaokê usa a **sobra d
 - **"Agendar no Windows"** cria uma tarefa no Agendador de Tarefas que roda **mesmo com o programa fechado**, desde que o computador esteja ligado nesse horário.
 - **"Aprender agora"** roda na hora.
 
-### Versão ruim? Troque
+### Versão ruim? Troque na hora
 
-Às vezes a versão do YouTube encontrada é ruim. Durante a música, use **👎 trocar versão**:
+Às vezes a versão do YouTube que veio é ruim. Durante a música, use **🔁 trocar versão**:
 
-- na TV: tecla `F9` duas vezes, ou o botão na barra do mouse;
+- na TV: tecla `F9`, ou o botão na barra do mouse (só aparece em música do YouTube);
 - no celular: botão *trocar*.
 
-A versão ruim é **descartada para sempre** e o karaokê toca outra. Para desfazer, use **Configurações → Desfazer "não gostei"**.
+A música **pausa** e aparece a **lista de outras versões, com miniatura**:
+
+- **Escolha uma** e ela começa a tocar na hora. A versão ruim é descartada e não volta mais.
+- **Não gostou de novo?** Aperte trocar outra vez.
+- **"Nenhuma serve — próxima música"** (tecla `End`): para quando a música realmente não tem um karaokê bom no YouTube.
+- **"Continuar a atual"** (tecla `Esc`): volta a tocar a versão que estava.
+
+Para desfazer os descartes, use **Configurações → Desfazer "não gostei"**.
 
 ---
 

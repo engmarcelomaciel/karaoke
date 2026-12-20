@@ -254,6 +254,15 @@ body.playing #toast{top:calc(var(--u)*26)}
   </div>
 </div>
 
+<div class="overlay hidden" id="versOv">
+  <div class="panel glass" style="max-width:calc(var(--u)*95)">
+    <h2>Trocar a versão <small><kbd>↑</kbd><kbd>↓</kbd> escolher · <kbd>Enter</kbd> tocar · <kbd>Esc</kbd> continuar a atual</small></h2>
+    <div class="sMeta"><span id="vCount">Procurando outras versões…</span><span id="vNow"></span></div>
+    <ul class="results" id="vList"></ul>
+    <div class="row" style="justify-content:flex-end"><button class="btn sec" id="vBack">Continuar a atual <kbd>Esc</kbd></button><button class="btn" id="vSkip" style="background:linear-gradient(90deg,#ff5a6e,#c2185b)">Nenhuma serve — próxima música <kbd>End</kbd></button></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="quitOv">
   <div class="panel glass" style="max-width:calc(var(--u)*70);text-align:center;align-items:center">
     <h2>Fechar o karaokê?</h2><p>A tela e o servidor serão desligados.</p>
@@ -279,7 +288,7 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
-  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Trocar versão do YouTube (não gostei)'],
+  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Trocar versão do YouTube'],
   ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
 // nenhuma letra é atalho: letras sempre começam a busca pelo nome
 const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'DELETE',cancel:'END',pause:'SPACE',volUp:'PAGEUP',volDown:'PAGEDOWN',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'F9',search:'F3',stats:'F10',setup:'F2',fullscreen:'F11',exit:'ESC',quit:'F12'};
@@ -801,6 +810,12 @@ document.addEventListener('keydown', async e => {
     if (d0 !== null) typeDigit(d0); else if (k === 'BACKSPACE') { codeBuf = codeBuf.slice(0, -1); renderCode(); }
     else if (k === 'ENTER' && codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } else if (k === 'ESC') closeOverlay();
     renderKeypad(); return; }
+  if (overlay === 'vers') { e.preventDefault();
+    if (k === 'ESC') versBack(); else if (k === 'END') versSkip();
+    else if (VERS?.items.length && k === 'ARROWDOWN') { VERS.sel = Math.min(VERS.sel + 1, VERS.items.length - 1); renderVersions(); }
+    else if (VERS?.items.length && k === 'ARROWUP') { VERS.sel = Math.max(VERS.sel - 1, 0); renderVersions(); }
+    else if (k === 'ENTER') pickVersion(VERS?.sel ?? 0);
+    return; }
   if (overlay === 'quit') { e.preventDefault(); if (k === 'ENTER' || k === K.quit) doQuit(); else if (k === 'ESC') closeOverlay(); return; }
   if (overlay === 'setup') { if (k === 'ESC') { e.preventDefault(); closeOverlay(); } return; }
   if (overlay === 'stats') { e.preventDefault();
@@ -816,7 +831,26 @@ document.addEventListener('keydown', async e => {
   e.preventDefault();
   doAction(act);
 });
-let lastDislike = 0;
+/* trocar a versão do YouTube: escolhe outra na hora */
+let VERS = null;
+async function openVersions(){
+  const cur = ST.current.id; VERS = {cur, items:[], sel:0};
+  openOverlay('vers'); $('#vCount').textContent = 'Procurando outras versões…'; $('#vNow').textContent = ST.current.title || ''; $('#vList').innerHTML = '';
+  const r = await api('/api/cmd', {cmd:'versions'});
+  if (!VERS || VERS.cur !== cur) return;
+  if (!r.ok) { $('#vCount').textContent = r.msg || 'Não foi possível'; return; }
+  VERS.items = r.items; $('#vCount').textContent = r.items.length ? `${r.items.length} outras versões${r.msg ? ' · ' + r.msg : ''}` : (r.msg || 'Não achei outras versões — talvez essa música não tenha karaokê bom no YouTube'); renderVersions();
+}
+function renderVersions(){
+  const per = 5, it = VERS.items, start = clamp(VERS.sel - 2, 0, Math.max(0, it.length - per));
+  $('#vList').innerHTML = it.slice(start, start + per).map((v, k) => { const i = start + k;
+    return `<li class="${i === VERS.sel ? 'sel' : ''}" data-i="${i}"><img src="${esc(v.thumb)}" alt=""><div style="min-width:0"><div class="rt">${esc(v.title || 'Versão ' + (i + 1))}</div><div class="ra">${esc(v.channel)}</div></div><span class="rs st-ok">tocar</span></li>`; }).join('');
+}
+async function pickVersion(i){ const v = VERS?.items[i]; if (!v) return; const r = await api('/api/cmd', {cmd:'swap', arg:{cur:VERS.cur, yt:v.id, title:v.title, channel:v.channel}}); VERS = null; closeOverlay(); if (!r.ok) toast(r.msg, 'err'); }
+function versBack(){ VERS = null; closeOverlay(); cmd('swapResume'); }
+function versSkip(){ const c = VERS?.cur; VERS = null; closeOverlay(); api('/api/cmd', {cmd:'swapCancel', arg:{cur:c}}); }
+$('#vList').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) pickVersion(+li.dataset.i); });
+$('#vBack').onclick = versBack; $('#vSkip').onclick = versSkip;
 function doAction(act){
   switch (act) {
     case 'keypad': openKeypad(); break;
@@ -835,12 +869,7 @@ function doAction(act){
     case 'volDown': cmd('volDown'); break;
     case 'tomUp': cmd('tomUp'); break;
     case 'tomDown': cmd('tomDown'); break;
-    case 'dislike': {
-      if (ST?.current?.type !== 'yt') break; // só para música do YouTube
-      const now = Date.now();
-      if (now - lastDislike > 4000) { lastDislike = now; toast('👎 Não gostou desta versão do YouTube? Aperte de novo para trocar por outra'); break; }
-      lastDislike = 0; api('/api/cmd', {cmd:'dislike'}).then(r => { if (!r.ok) toast(r.msg || 'Não foi possível', 'err'); }); break;
-    }
+    case 'dislike': if (ST?.current?.type === 'yt') openVersions(); break; // só para música do YouTube
     case 'search': openSearch(); break;
     case 'stats': openStats(); break;
     case 'setup': openSetup(); break;

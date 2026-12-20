@@ -390,6 +390,38 @@ async function ytSearch(q) {
     return { ok: true, items: (j.items || []).filter(i => i.id?.videoId).map(i => ({ id: i.id.videoId, title: decodeHtml(i.snippet.title), channel: decodeHtml(i.snippet.channelTitle), thumb: i.snippet.thumbnails?.medium?.url || i.snippet.thumbnails?.default?.url || '' })) };
   } catch (e) { return { ok: false, msg: 'Erro na busca do YouTube: ' + e.message }; }
 }
+/* Trocar versão: lista outras versões do YouTube da música que está tocando, para escolher na hora */
+const thumbOf = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+async function versionsFor() {
+  const c = S.current; if (!c || c.type !== 'yt') return { ok: false, msg: 'Só dá para trocar a versão de música do YouTube' };
+  S.paused = true; broadcastState(); // pausa enquanto escolhe
+  const out = [], seen = new Set([c.yt]); const add = (id, title, channel) => { if (!id || seen.has(id) || BAD.yt[id]) return; seen.add(id); out.push({ id, title: title || '', channel: channel || '', thumb: thumbOf(id) }); };
+  const s0 = c.code ? CAT.get(c.code) : null;
+  if (c.code && YTC[c.code]) for (const x of YTC[c.code].ids || []) add(x.id, x.title, x.channel);
+  if (c.code) for (const id of sharedFor(c.code) || []) add(id, '', '');
+  let msg = '';
+  if (CFG.youtubeApiKey) {
+    const q = s0 ? `${s0.title} ${s0.artist}` : String(c.title || '').replace(/\b(karaok\w*|videok\w*|playback|instrumental|vers[aã]o)\b/gi, ' ').replace(/[|()\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+    const r = await ytSearch(q || c.title || '');
+    if (r.ok) for (const it of r.items) add(it.id, it.title, it.channel); else msg = r.msg;
+  } else if (!out.length) msg = 'Para procurar outras versões, configure a chave do YouTube';
+  return { ok: true, current: { id: c.yt, title: c.title }, items: out.slice(0, 15), msg };
+}
+function swapVersion(curId, yt, info) {
+  const c = S.current; if (!c || c.id !== curId || c.type !== 'yt') return { ok: false, msg: 'A música mudou — tente de novo' };
+  if (!/^[\w-]{11}$/.test(yt || '')) return { ok: false, msg: 'Versão inválida' };
+  BAD.yt[c.yt] = { code: c.code || '', title: c.title || '', at: Date.now() }; saveBad();
+  if (c.code) { const old = (YTC[c.code]?.ids || []).filter(x => x.id !== yt && !BAD.yt[x.id]);
+    YTC[c.code] = { ids: [{ id: yt, title: String(info?.title || '').slice(0, 140), channel: String(info?.channel || '').slice(0, 80) }, ...old].slice(0, 5), at: Date.now() }; saveYtc(); filesV++; }
+  log(`Trocar versão: ${c.code || ''} ${c.yt} → ${yt}`);
+  S.current = { ...c, id: uid(), yt, alts: [yt], startedAt: Date.now(), ...(c.code ? {} : { title: String(info?.title || c.title).slice(0, 140), artist: String(info?.channel || c.artist).slice(0, 80) }) };
+  S.paused = false; toastAll('🔁 Versão trocada', 'ok'); broadcastState(); return { ok: true };
+}
+function swapCancel(curId) {
+  const c = S.current; if (!c || c.id !== curId) return { ok: false, msg: 'A música mudou' };
+  if (c.type === 'yt') { BAD.yt[c.yt] = { code: c.code || '', title: c.title || '', at: Date.now() }; saveBad(); }
+  toastAll(`Pulada: ${label(c)}`); S.paused = false; nextAfterSong(); return { ok: true };
+}
 async function dislike() {
   const c = S.current; if (!c) return { ok: false, msg: 'Nada tocando agora' };
   const swapTo = (y, msg) => { S.current = { ...c, ext: undefined, type: 'yt', id: uid(), yt: y.ids[0].id, alts: y.ids.map(x => x.id), startedAt: Date.now() }; S.paused = false; toastAll(msg, 'ok'); broadcastState(); return { ok: true, msg }; };
@@ -655,6 +687,13 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/state') return json(res, publicState());
       if (p === '/api/qr.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return res.end(qrSvg(phoneUrl())); }
       if (p === '/api/fav') return json(res, { ok: true, items: favList(u.searchParams.get('name')) });
+      if (p === '/api/preview') { // prévia no celular: vídeo da pasta ou versão do YouTube
+        const code = String(u.searchParams.get('code') || '').replace(/\D/g, '').slice(-5).padStart(5, '0'), f = FILES.get(code);
+        if (f && f.kind === 'video' && !BAD.local[code]) return json(res, { ok: true, type: 'local', url: '/video/' + code });
+        if (!CAT.get(code)) return json(res, { ok: false, msg: 'Código não encontrado' });
+        if (!ytFallbackOn() && !sharedFor(code) && !(YTC[code] && YTC[code].ids && YTC[code].ids.length)) return json(res, { ok: false, msg: 'Sem prévia: não tem vídeo na pasta nem versão do YouTube' });
+        const y = await ytForCode(code); return json(res, y.ids && y.ids.length ? { ok: true, type: 'yt', id: y.ids[0].id } : { ok: false, msg: y.error || 'Sem prévia' });
+      }
       if (p === '/api/yt') return json(res, await ytSearch(String(u.searchParams.get('q') || '').slice(0, 120)));
       if ((p === '/api/config' || p === '/api/browse') && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', githubToken: CFG.githubToken ? '••••' + CFG.githubToken.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), learn: learnStatus(), bad: badCounts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
@@ -691,6 +730,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/reserve-yt') return json(res, await reserveYt(b));
       if (p === '/api/cmd' && b.cmd === 'dislike') return json(res, await dislike());
+      if (p === '/api/cmd' && b.cmd === 'versions') return json(res, await versionsFor());
+      if (p === '/api/cmd' && b.cmd === 'swap') return json(res, swapVersion(b.arg?.cur, b.arg?.yt, b.arg));
+      if (p === '/api/cmd' && b.cmd === 'swapCancel') return json(res, swapCancel(b.arg?.cur));
+      if (p === '/api/cmd' && b.cmd === 'swapResume') { S.paused = false; broadcastState(); return json(res, { ok: true }); }
       if (p === '/api/cmd') return json(res, { ok: command(b.cmd, b.arg) });
       if (p === '/api/learn') {
         if (b.task != null) return json(res, { ...(await setLearnTask(!!b.task)), learn: learnStatus() });

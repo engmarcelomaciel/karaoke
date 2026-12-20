@@ -32,6 +32,7 @@ header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-t
 .modal h3{font-size:18px;margin-bottom:6px}.modal p{font-size:13px;color:var(--muted);margin-bottom:12px}
 .modal input{width:100%;font:inherit;font-size:24px;letter-spacing:.3em;text-align:center;color:var(--ink);background:rgba(0,0,0,.35);border:1.5px solid rgba(61,224,255,.45);border-radius:14px;padding:12px;outline:none}
 .modal .row{display:flex;gap:8px;margin-top:14px}.modal .row .btn{flex:1}
+.pv{display:inline-block;font:inherit;font-size:11px;font-weight:600;color:var(--cyan);background:rgba(61,224,255,.1);border:1px solid rgba(61,224,255,.35);border-radius:99px;padding:3px 9px;margin-top:5px;white-space:nowrap}
 .modal .err{color:var(--err);font-size:13px;min-height:18px;margin-top:8px;text-align:center}
 .ctrls{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
 .ctrls button{font:inherit;font-size:17px;min-width:0;color:var(--ink);background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:12px;height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
@@ -156,7 +157,7 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
 
   <div class="view hidden" id="v-search">
     <div class="search"><input id="q" type="search" placeholder="Música, artista ou trecho da letra" autocomplete="off" enterkeyhint="search"></div>
-    <div class="meta"><span id="sCount">Digite para buscar</span><button class="chip on" id="onlyAvail">Só com vídeo</button></div>
+    <div class="meta"><span id="sCount">Digite para buscar</span><button class="chip on" id="onlyAvail">Só as que tocam</button></div>
     <ul class="list" id="sList"></ul>
     <div id="sYt" class="hidden" style="margin-top:12px"><button class="btn sec" style="width:100%" id="toYt">Procurar no YouTube ▸</button></div>
   </div>
@@ -194,6 +195,16 @@ nav .badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:18px;heigh
   <button data-v="queue"><span>📋</span>Fila<i class="badge hidden" id="qBadge">0</i></button>
 </nav>
 <div id="toast"></div>
+<div class="modal hidden" id="pvModal"><div class="card" style="width:min(460px,100%)">
+  <h3>🎧 Prévia</h3><p id="pvT"></p>
+  <div id="pvBox" style="aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden"></div>
+  <div class="row"><button class="btn sec" id="pvClose">Fechar</button><button class="btn" id="pvRes">Reservar</button></div>
+</div></div>
+<div class="modal hidden" id="versModal"><div class="card" style="width:min(420px,100%);max-height:86vh;display:flex;flex-direction:column">
+  <h3>🔁 Trocar a versão</h3><p id="versP">Procurando outras versões…</p>
+  <ul id="versList" style="list-style:none;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0"></ul>
+  <div class="row"><button class="btn sec" id="versBack">Continuar a atual</button><button class="btn" id="versSkip" style="background:linear-gradient(90deg,#ff5a6e,#c2185b)">Nenhuma — próxima</button></div>
+</div></div>
 <div class="modal hidden" id="pinModal"><div class="card">
   <h3 id="pinH">🔒 Senha dos comandos</h3><p id="pinP">Reservar música é livre. Para pausar, pular, mudar volume/tom e mexer na fila, digite a senha.</p>
   <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" maxlength="20">
@@ -313,8 +324,29 @@ document.querySelectorAll('.ctrls button').forEach(bt => bt.addEventListener('cl
   if (c === 'pause' && ST?.waiting) { cmd('go'); return; }
   if (c === 'pause' && !ST?.current) { if (ST?.queue.length) cmd('play'); return; }
   if (c === 'skip' && ST?.current && unlocked() && !confirm('Pular a música que está tocando?')) return;
-  if (c === 'dislike') { if (!ST?.current) return; if (unlocked() && !confirm('Não gostou desta versão do YouTube?\n\nEla será descartada e o karaokê toca outra versão (e não usa mais esta).')) return; }
+  if (c === 'dislike') { if (ST?.current?.type !== 'yt') return; if (!unlocked()) { askPin(openVers); return; } openVers(); return; }
   cmd(c); }));
+
+$('#pvClose').addEventListener('click', closePv);
+$('#pvModal').addEventListener('click', e => { if (e.target.id === 'pvModal') closePv(); });
+$('#pvRes').addEventListener('click', async () => { const p = PV; if (!p || !singerOk()) return; closePv();
+  const r = p.code ? await api('/api/reserve', {code:p.code, by:by(), cid:CID}) : await api('/api/reserve-yt', {id:p.yt, title:p.title, by:by(), cid:CID});
+  if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
+/* trocar a versão do YouTube */
+let VCUR = null, VITEMS = [];
+async function openVers(){
+  VCUR = ST.current.id; VITEMS = []; $('#versP').textContent = 'Procurando outras versões…'; $('#versList').innerHTML = ''; $('#versModal').classList.remove('hidden');
+  const r = await api('/api/cmd', {cmd:'versions', token:TOKEN});
+  if (r.auth) { setToken(''); $('#versModal').classList.add('hidden'); askPin(openVers); return; }
+  if (!r.ok) { $('#versP').textContent = r.msg || 'Não foi possível'; return; }
+  VITEMS = r.items;
+  $('#versP').textContent = r.items.length ? 'A música está pausada. Toque na versão que quer cantar:' : (r.msg || 'Não achei outras versões — talvez essa música não tenha karaokê bom no YouTube.');
+  $('#versList').innerHTML = r.items.map((v, i) => `<li data-i="${i}" style="display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center;padding:6px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)"><img src="${esc(v.thumb)}" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:8px"><div style="min-width:0"><div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(v.title || 'Versão ' + (i + 1))}</div><div style="font-size:12px;color:var(--muted)">${esc(v.channel)}</div>${pvHTML('', v.id, true)}</div></li>`).join('');
+}
+$('#versList').addEventListener('click', async e => { const li = e.target.closest('li[data-i]'); if (!li) return; vib(); const v = VITEMS[+li.dataset.i];
+  const r = await api('/api/cmd', {cmd:'swap', arg:{cur:VCUR, yt:v.id, title:v.title, channel:v.channel}, token:TOKEN}); $('#versModal').classList.add('hidden'); if (!r.ok) toast(r.msg || 'Não foi possível', 'err'); });
+$('#versBack').addEventListener('click', () => { $('#versModal').classList.add('hidden'); api('/api/cmd', {cmd:'swapResume', token:TOKEN}); });
+$('#versSkip').addEventListener('click', () => { $('#versModal').classList.add('hidden'); api('/api/cmd', {cmd:'swapCancel', arg:{cur:VCUR}, token:TOKEN}); });
 
 /* abas */
 let view = 'code';
@@ -363,24 +395,24 @@ function doSearch(){
     $('#sList').innerHTML = `<li style="grid-template-columns:1fr" class="empty"><div>Digite o nome da música, o artista ou um trecho da letra para procurar nas ${CAT.size.toLocaleString('pt-BR')} músicas do catálogo.<br><br><b style="color:var(--ok)">▶ Na pasta</b> toca do arquivo · <b style="color:#ff6b6b">YouTube</b> toca pela internet</div></li>`;
     $('#sCount').textContent = 'Catálogo inteiro'; $('#sYt').classList.add('hidden'); return; }
   const LIM = onlyAvail ? 400 : 3000;
-  for (const row of NORM) { const s = row[0]; if (onlyAvail && !localOk(s.code)) continue;
+  for (const row of NORM) { const s = row[0]; if (onlyAvail && !localOk(s.code) && !YTSET.has(s.code)) continue;
     if (terms.every(t => row[1].includes(t) || s.code.startsWith(t))) { hits.push(row); if (hits.length >= LIM) break; } }
   const rank = r => (q && r[2].startsWith(q) ? 4 : 0) + (q && r[2].includes(q) ? 2 : 0) + (localOk(r[0].code) ? 1 : 0);
   hits.sort((a, b) => rank(b) - rank(a));
   const show = hits.slice(0, 120);
   let nLocal = 0, nYt = 0; for (const [s0] of hits) { if (localOk(s0.code)) nLocal++; else if (viaYt(s0.code)) nYt++; }
   const many = hits.length >= LIM;
-  $('#sCount').innerHTML = onlyAvail ? (many ? 'Muitos resultados — refine' : `${hits.length} na pasta`)
+  $('#sCount').innerHTML = onlyAvail ? (many ? 'Muitos resultados — refine' : `${hits.length} disponíveis`)
     : `${many ? 'Mais de ' : ''}${hits.length.toLocaleString('pt-BR')} · <span style="color:var(--ok)">${nLocal.toLocaleString('pt-BR')} na pasta</span> · <span style="color:#ff6b6b">${nYt.toLocaleString('pt-BR')} YouTube</span>`;
   $('#sList').innerHTML = show.map(([s]) => { const [bc, lbl] = badge(s.code);
-    return `<li class="wst" data-c="${s.code}"><span class="c">${s.code}</span><div style="min-width:0"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div><span class="b ${bc}">${lbl}</span>${starHTML(s.code)}</li>`; }).join('')
+    return `<li class="wst" data-c="${s.code}"><span class="c">${s.code}</span><div style="min-width:0"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div>${pvHTML(s.code, '')}</div><span class="b ${bc}">${lbl}</span>${starHTML(s.code)}</li>`; }).join('')
     + (hits.length > show.length ? `<li style="grid-template-columns:1fr" class="empty">Mostrando ${show.length} de ${many ? 'mais de ' : ''}${hits.length.toLocaleString('pt-BR')} — digite mais para refinar.</li>` : '')
-    || `<li style="grid-template-columns:1fr" class="empty">Nada encontrado${onlyAvail ? ' entre as músicas da pasta. Toque em “Só com vídeo” para procurar no catálogo inteiro' : ''}.</li>`;
+    || `<li style="grid-template-columns:1fr" class="empty">Nada encontrado${onlyAvail ? ' entre as que já tocam. Toque em “Só as que tocam” para procurar no catálogo inteiro' : ''}.</li>`;
   $('#sYt').classList.toggle('hidden', !raw || hits.length > 5);
   $('#toYt').textContent = `Procurar “${raw}” no YouTube ▸`;
 }
 $('#q').addEventListener('input', () => { clearTimeout(sTimer); sTimer = setTimeout(doSearch, 150); });
-$('#onlyAvail').addEventListener('click', e => { onlyAvail = !onlyAvail; e.target.classList.toggle('on', onlyAvail); e.target.textContent = onlyAvail ? 'Só com vídeo' : 'Catálogo inteiro'; doSearch(); });
+$('#onlyAvail').addEventListener('click', e => { onlyAvail = !onlyAvail; e.target.classList.toggle('on', onlyAvail); e.target.textContent = onlyAvail ? 'Só as que tocam' : 'Catálogo inteiro'; doSearch(); });
 $('#sList').addEventListener('click', async e => { const li = e.target.closest('li[data-c]'); if (!li) return; vib();
   if (!singerOk()) return;
   if (viaYt(full(li.dataset.c))) toast('Procurando a versão karaokê no YouTube…'); const r = await api('/api/reserve', {code:li.dataset.c, by:by(), cid:CID}); if (r.ok) addMine(r.id); toast(r.ok ? okMsg(r) : r.msg, r.ok ? 'ok' : 'err'); });
@@ -395,7 +427,7 @@ async function ytSearch(){
   const r = await api('/api/yt?q=' + encodeURIComponent(q));
   if (!r.ok) { $('#yCount').textContent = r.msg; return; }
   ytItems = r.items; $('#yCount').textContent = `${ytItems.length} vídeos — toque para reservar`;
-  $('#yList').innerHTML = ytItems.map((v, i) => `<li data-i="${i}"><img src="${esc(v.thumb)}" alt="" loading="lazy"><div style="min-width:0"><div class="t">${esc(v.title)}</div><div class="a">${esc(v.channel)}</div></div><span class="b st-ok">+</span></li>`).join('');
+  $('#yList').innerHTML = ytItems.map((v, i) => `<li data-i="${i}"><img src="${esc(v.thumb)}" alt="" loading="lazy"><div style="min-width:0"><div class="t">${esc(v.title)}</div><div class="a">${esc(v.channel)}</div>${pvHTML('', v.id)}</div><span class="b st-ok">+</span></li>`).join('');
 }
 $('#ybtn').addEventListener('click', ytSearch);
 $('#yq').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
@@ -460,6 +492,20 @@ $('#mQuit').addEventListener('click', () => askPin(null, 'quit'));
 let FAVS = [], favFor = '';
 const favKeyOf = (code, yt) => code ? String(code).padStart(5, '0') : yt ? 'yt:' + yt : '';
 const isFav = (code, yt) => FAVS.some(f => f.key === favKeyOf(code, yt));
+/* prévia: ouvir antes de reservar */
+const pvHTML = (code, yt, noRes) => (code && !(KIND.get(code) === 'video' || viaYt(code))) ? '' : `<button class="pv" data-pc="${code || ''}" data-py="${yt || ''}"${noRes ? ' data-nr="1"' : ''}>🎧 prévia</button>`;
+let PV = null;
+function closePv(){ $('#pvBox').innerHTML = ''; $('#pvModal').classList.add('hidden'); PV = null; }
+async function openPv(code, yt, title, noRes){
+  PV = {code, yt, title}; $('#pvT').textContent = title || ''; $('#pvRes').classList.toggle('hidden', !!noRes); $('#pvBox').innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted)">Carregando…</div>'; $('#pvModal').classList.remove('hidden');
+  let src = yt ? {type:'yt', id:yt} : await api('/api/preview?code=' + encodeURIComponent(code));
+  if (!PV) return;
+  if (src.ok === false) { $('#pvBox').innerHTML = `<div style="padding:30px;text-align:center;color:var(--err)">${esc(src.msg)}</div>`; return; }
+  $('#pvBox').innerHTML = src.type === 'local' ? `<video src="${src.url}" controls autoplay playsinline style="width:100%;height:100%;background:#000;border-radius:10px"></video>`
+    : `<iframe src="https://www.youtube.com/embed/${src.id}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media" allowfullscreen style="width:100%;height:100%;border:0;border-radius:10px"></iframe>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('.pv'); if (!b) return; e.stopPropagation(); e.preventDefault(); vib();
+  const li = b.closest('li'), t = li?.querySelector('.t, [style*="font-weight:600"]')?.textContent || ''; openPv(b.dataset.pc, b.dataset.py, t, !!b.dataset.nr); }, true);
 const starHTML = (code, yt) => `<button class="star${isFav(code, yt) ? ' on' : ''}" data-fc="${code || ''}" data-fy="${yt || ''}" title="Favorito">${isFav(code, yt) ? '★' : '☆'}</button>`;
 async function loadFav(){
   const n = meName(); favFor = n;
@@ -481,7 +527,7 @@ function renderFav(){
   $('#fInfo').textContent = !n ? 'Preencha “Seu nome” lá em cima para ver e guardar seus favoritos.' : FAVS.length ? `Favoritos de ${n} · ${FAVS.length} música${FAVS.length === 1 ? '' : 's'} · toque para reservar` : `${n}, você ainda não tem favoritos. Toque na ☆ de uma música para guardar.`;
   $('#fList').innerHTML = FAVS.map((f, i) => { const yt = !f.code;
     const [c] = f.code ? status(f.code) : ['st-ok'];
-    return `<li class="wst" data-fi="${i}"><span class="c">${f.code || '▶'}</span><div style="min-width:0"><div class="t">${yt ? '<span class="ytTag">YouTube</span> ' : ''}${esc(f.title || f.code)}</div><div class="a">${esc(f.artist || '')}</div></div>
+    return `<li class="wst" data-fi="${i}"><span class="c">${f.code || '▶'}</span><div style="min-width:0"><div class="t">${yt ? '<span class="ytTag">YouTube</span> ' : ''}${esc(f.title || f.code)}</div><div class="a">${esc(f.artist || '')}</div>${pvHTML(f.code, f.yt)}</div>
       ${f.code ? (([bc, lb]) => `<span class="b ${bc}">${lb}</span>`)(badge(f.code)) : '<span class="b by2">YouTube</span>'}${starHTML(f.code, f.yt)}</li>`; }).join('');
 }
 function refreshStars(){
