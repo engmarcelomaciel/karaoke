@@ -172,6 +172,8 @@ function qrSvg(text) {
 /* ---------------- estado da fila ---------------- */
 const S = { queue: [], current: null, paused: false, stopped: false, volume: CFG.volume, tom: 0, startedAt: 0, waitUntil: 0 };
 let waitTimer = null;
+const HISTORY = []; // músicas já tocadas (para voltar à anterior)
+function retire() { if (S.current) { const { startedAt, ...it } = S.current; HISTORY.push(it); if (HISTORY.length > 30) HISTORY.shift(); } }
 const uid = () => crypto.randomBytes(5).toString('hex');
 function songInfo(code) { const s = CAT.get(code); return s ? { title: s.title, artist: s.artist } : { title: '', artist: '' }; }
 function publicState() {
@@ -188,7 +190,7 @@ let bTimer = null;
 function broadcastState() { if (bTimer) return; bTimer = setTimeout(() => { bTimer = null; broadcast(publicState()); }, 15); }
 function toastAll(msg, kind = '') { broadcast({ type: 'toast', msg, kind }); }
 function startNext() {
-  cancelWait();
+  cancelWait(); retire();
   S.current = S.queue.shift() || null; S.paused = false;
   if (S.current) {
     S.current.startedAt = Date.now(); STATS.total++; STATS.partial++; saveStats();
@@ -201,7 +203,7 @@ function cancelWait() { if (waitTimer) clearTimeout(waitTimer); waitTimer = null
 function nextAfterSong() {
   const gap = Math.max(0, Math.min(300, +CFG.gapSeconds || 0));
   if (!gap || !S.queue.length || S.stopped) { startNext(); return; }
-  cancelWait(); S.current = null; S.paused = false; S.waitUntil = Date.now() + gap * 1000;
+  cancelWait(); retire(); S.current = null; S.paused = false; S.waitUntil = Date.now() + gap * 1000;
   waitTimer = setTimeout(() => { cancelWait(); startNext(); }, gap * 1000);
   broadcastState();
 }
@@ -274,7 +276,17 @@ function command(cmd, arg) {
     case 'pause': if (startNow()) return true; if (S.current) { S.paused = !S.paused; } break;
     case 'go': if (startNow()) return true; S.stopped = false; maybeStart(); break;
     case 'skip': if (startNow()) return true; if (S.current) { toastAll(`Pulada: ${label(S.current)}`); nextAfterSong(); return true; } break;
-    case 'stop': cancelWait(); S.stopped = true; S.current = null; S.paused = false; break;
+    case 'stop': cancelWait(); retire(); S.stopped = true; S.current = null; S.paused = false; break;
+    case 'restart': if (S.current) { S.paused = false; broadcast({ type: 'cmd', cmd: 'restart', id: S.current.id }); } break;
+    case 'prev': {
+      if (!HISTORY.length) { toastAll('Não há música anterior'); return true; }
+      const prev = HISTORY.pop();
+      cancelWait();
+      if (S.current) { const { startedAt, ...cur } = S.current; S.queue.unshift(cur); } // a atual volta para o 1º lugar da fila
+      S.current = { ...prev, id: uid(), startedAt: Date.now() }; S.paused = false; S.stopped = false;
+      if (CFG.resetTom) S.tom = 0;
+      toastAll(`Voltando: ${label(S.current)}`); break;
+    }
     case 'play': if (startNow()) return true; S.stopped = false; maybeStart(); break;
     case 'volUp': S.volume = Math.min(100, S.volume + 5); break;
     case 'volDown': S.volume = Math.max(0, S.volume - 5); break;

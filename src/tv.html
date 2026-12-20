@@ -219,9 +219,9 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
-  ['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],
+  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],
   ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
-const DEFKEYS = {confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
+const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
 const saveKeys = () => { try { localStorage.setItem('karaoke.keys', JSON.stringify(KEYS)); } catch {} };
 const keyLabel = k => ({SPACE:'Espaço', ENTER:'Enter', ESC:'Esc', ARROWUP:'↑', ARROWDOWN:'↓', ARROWLEFT:'←', ARROWRIGHT:'→', BACKSPACE:'⌫', PAGEUP:'PgUp', PAGEDOWN:'PgDn'}[k] || k || '—');
@@ -240,7 +240,8 @@ function connect(){
   es.onerror = () => $('#offline').classList.remove('hidden');
   es.onmessage = ev => { const m = JSON.parse(ev.data);
     if (m.type === 'state') onState(m);
-    else if (m.type === 'toast') toast(m.msg, m.kind); };
+    else if (m.type === 'toast') toast(m.msg, m.kind);
+    else if (m.type === 'cmd' && m.cmd === 'restart' && current && current.id === m.id) restartLocal(); };
 }
 let LOADED_VER = null;
 function onState(m){
@@ -348,6 +349,11 @@ async function playYt(it){
   clearInterval(ytTimer);
   ytTimer = setInterval(() => { try { const d = yt.getDuration(), t = yt.getCurrentTime(); $('#progBar').style.width = d ? (t / d * 100) + '%' : 0; updatePrep(t, d); } catch {} }, 1000);
 }
+function restartLocal(){
+  if (current.type === 'local') { video.currentTime = 0; video.play().catch(() => {}); }
+  else if (yt && yt.seekTo) { yt.seekTo(0, true); yt.playVideo(); }
+  $('#prep').classList.remove('show'); showNowCard(current); osdBar('⏮', 0, 'Do começo');
+}
 function stopAll(){
   video.pause(); video.removeAttribute('src'); video.load();
   try { yt?.stopVideo(); } catch {} clearInterval(ytTimer); $('#ytWrap').classList.add('hidden'); video.classList.remove('hidden');
@@ -438,7 +444,7 @@ function updatePrep(t, d){
 }
 
 /* ---------- código digitado ---------- */
-let codeBuf = '', miniTimer = 0;
+let codeBuf = '', miniTimer = 0, lastLeft = 0;
 const isPlaying = () => !!(ST && (ST.current || ST.waiting));
 function digitsHTML(buf){ let h = ''; for (let i = 0; i < 5; i++) h += `<b class="${i < buf.length ? 'on' : i === buf.length ? 'cur' : ''}">${buf[i] ?? ''}</b>`; return h; }
 function statusOf(code){
@@ -666,6 +672,13 @@ document.addEventListener('keydown', async e => {
   switch (act) {
     case 'confirm': if (codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } else if (ST?.waiting) cmd('go'); else if (!isPlaying() && ST?.queue.length) cmd('play'); break;
     case 'clear': codeBuf = ''; renderCode(); break;
+    case 'next': if (ST?.waiting) cmd('go'); else if (ST?.current) cmd('skip'); else if (ST?.queue.length) cmd('play'); break;
+    case 'restart': {
+      const now = Date.now();
+      if (now - lastLeft < 600) { lastLeft = 0; cmd('prev'); }       // 2× rápido: música anterior
+      else { lastLeft = now; if (ST?.current) cmd('restart'); }        // 1×: reinicia a atual
+      break;
+    }
     case 'cancel': if (isPlaying()) cmd('skip'); else if (ST?.queue.length) { cmd('removeLast'); toast('Última reserva removida da fila'); } break;
     case 'pause': if (ST?.waiting) cmd('go'); else if (isPlaying()) cmd('pause'); break;
     case 'volUp': cmd('volUp'); break;
@@ -684,7 +697,7 @@ document.addEventListener('dblclick', toggleFullscreen);
 
 function renderHints(){
   const K = KEYS, h = [['0–9', 'Código'], [K.confirm, 'Tocar / reservar'], [K.search, 'Buscar'], [K.tomUp + ' ' + K.tomDown, 'Tom'],
-    [K.volUp + ' ' + K.volDown, 'Volume'], [K.pause, 'Pausar'], [K.cancel, 'Pular'], [K.exit, 'Parar'], [K.setup, 'Config.']];
+    [K.volUp + ' ' + K.volDown, 'Volume'], [K.pause, 'Pausar'], [K.restart, 'Reiniciar (2× anterior)'], [K.next, 'Próxima'], [K.exit, 'Parar'], [K.setup, 'Config.']];
   $('#hints').innerHTML = h.map(([k, l]) => `<span>${String(k).split(' ').filter(Boolean).map(x => `<kbd>${keyLabel(x)}</kbd>`).join('')} ${l}</span>`).join('');
 }
 function tick(){ $('#clock').textContent = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}); }
