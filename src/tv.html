@@ -20,7 +20,7 @@
 #toast{top:calc(var(--u)*3);bottom:auto;transform:translate(-50%,calc(var(--u)*-3))}
 #toast.show{transform:translate(-50%,0)}
 .osd{top:16%}
-.nextBar{position:absolute;left:calc(var(--u)*2);right:calc(var(--u)*2);top:calc(var(--u)*2);display:flex;align-items:stretch;gap:calc(var(--u)*.9);overflow:hidden;z-index:3}
+.nextBar{position:absolute;left:calc(var(--u)*2);right:calc(var(--u)*14.5);top:calc(var(--u)*2);display:flex;align-items:stretch;gap:calc(var(--u)*.9);overflow:hidden;z-index:3}
 .nextBar .tomBadge{position:static;display:flex;align-items:center;flex:none}
 .nxLbl{flex:none;display:flex;align-items:center;padding:0 calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:linear-gradient(135deg,var(--pink),var(--violet));font-size:calc(var(--u)*1.35);font-weight:800;letter-spacing:.14em;text-transform:uppercase}
 .nx{flex:0 1 auto;min-width:calc(var(--u)*14);max-width:calc(var(--u)*30);display:flex;align-items:center;gap:calc(var(--u)*.9);padding:calc(var(--u)*.7) calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:rgba(10,8,30,.7);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -80,10 +80,8 @@ body.playing #toast{top:calc(var(--u)*26)}
 .entry{padding:calc(var(--u)*3)}
 #digits b{width:calc(var(--u)*7.8);height:calc(var(--u)*10.4);font-size:calc(var(--u)*7)}
 #digits{gap:calc(var(--u)*1.1)}
-.qrMini{position:absolute;right:calc(var(--u)*2.4);bottom:calc(var(--u)*3);display:flex;align-items:center;gap:calc(var(--u)*1);padding:calc(var(--u)*1);background:rgba(10,8,30,.62);transition:opacity .6s}
-.qrMini img{width:calc(var(--u)*9);height:calc(var(--u)*9);border-radius:calc(var(--u)*.8);background:#fff;padding:calc(var(--u)*.35)}
-.qrMini span{font-size:calc(var(--u)*1.3);color:var(--muted);max-width:calc(var(--u)*12)}
-.qrMini.out{opacity:0}
+.qrMini{position:absolute;right:calc(var(--u)*2);top:calc(var(--u)*2);z-index:3;line-height:0}
+.qrMini img{width:calc(var(--u)*11);height:calc(var(--u)*11);border-radius:calc(var(--u)*1);background:#fff;padding:calc(var(--u)*.5);box-shadow:0 0 calc(var(--u)*2.5) rgba(0,0,0,.55)}
 #ytWrap{position:absolute;inset:0;background:#000}
 #ytWrap iframe{width:100%;height:100%;border:0}
 .by{color:var(--pink);font-weight:600}
@@ -135,7 +133,7 @@ body.playing #toast{top:calc(var(--u)*26)}
     <div class="ring" id="iRing"><svg viewBox="0 0 120 120"><defs><linearGradient id="ringG" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3de0ff"/><stop offset="1" stop-color="#ff3d8b"/></linearGradient></defs>
       <circle class="bgc" cx="60" cy="60" r="52"/><circle class="fg" id="iArc" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg><b id="iSec">30</b></div>
     <div class="hint" id="iHint"></div></div></div>
-  <div class="qrMini glass out" id="qrMini"><img id="qrImg2" alt=""><span>Reserve pelo celular</span></div>
+  <div class="qrMini" id="qrMini"><img id="qrImg2" alt="QR Code para reservar pelo celular"></div>
   <div class="miniEntry glass hidden" id="miniEntry"><div class="lbl">Reservar</div><div class="digits" id="miniDigits"></div><div class="mi" id="miniInfo"></div></div>
   <div class="pauseIcon hidden" id="pauseIcon"><div>PAUSA</div></div>
 </div>
@@ -385,7 +383,7 @@ function syncPlayer(){
     const end = Date.now() + ST.waiting.remainMs;
     if (Math.abs(end - waitEnd) > 700 || $('#inter').classList.contains('hidden')) { if ($('#inter').classList.contains('hidden')) sfx('ok'); waitEnd = end; }
     waitTotal = ST.waiting.totalMs || ST.waiting.remainMs;
-    show('player'); $('#nowCard').classList.add('out'); $('#qrMini').classList.add('out'); $('#prep').classList.remove('show'); $('#pauseIcon').classList.add('hidden'); showInter(); renderQueue(); renderCode(); return;
+    show('player'); $('#nowCard').classList.add('out'); $('#prep').classList.remove('show'); $('#pauseIcon').classList.add('hidden'); showInter(); renderQueue(); renderCode(); return;
   }
   hideInter();
   if (!cur) { if (current) { current = null; stopAll(); } show('home'); renderCode(); return; }
@@ -408,8 +406,8 @@ function showNowCard(it){
   $('#nowCard').innerHTML = `<div class="nowLbl">Cantando agora${it.by ? ` · <span class="by">${esc(it.by)}</span>` : ''}</div>
     <div class="nowT">${itTitle(it)}</div><div class="nowA">${esc(it.artist || '')}</div>
 `;
-  const c = $('#nowCard'), q = $('#qrMini'); c.classList.remove('out'); q.classList.remove('out');
-  clearTimeout(nowTimer); nowTimer = setTimeout(() => { c.classList.add('out'); q.classList.add('out'); }, 8000);
+  const c = $('#nowCard'); c.classList.remove('out');
+  clearTimeout(nowTimer); nowTimer = setTimeout(() => c.classList.add('out'), 8000);
 }
 function renderQueue(){
   const Q = ST ? ST.queue : [];
