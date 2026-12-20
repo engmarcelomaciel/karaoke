@@ -171,6 +171,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <label>Intervalo entre músicas (segundos, 0 = sem intervalo)<input type="number" id="cfGap" min="0" max="300" step="5"></label>
       <label>Senha dos comandos no celular (vazio = sem senha)<input type="text" id="cfPin" maxlength="20" spellcheck="false" autocomplete="off" placeholder="ex.: 1234"></label>
       <label class="chk"><input type="checkbox" id="cfResetTom"> Voltar o tom ao normal a cada música</label>
+      <label class="chk"><input type="checkbox" id="cfFair"> Fila justa: intercalar os cantores</label>
       <div class="row" style="justify-content:flex-end"><button class="btn sec" id="btnRescan">Atualizar pastas</button><button class="btn" id="btnSave">Salvar</button></div>
       <div class="updBox"><label class="chk" style="font-size:calc(var(--u)*1.6)"><input type="checkbox" id="cfAutoUpd"> Atualizar o programa automaticamente</label>
         <span id="updInfo"></span><button class="btn sec sm" id="btnUpd">Procurar atualização</button></div>
@@ -180,7 +181,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <div class="row" style="grid-column:1/-1"><button class="btn sec" id="btnResetKeys">Restaurar teclas padrão</button></div>
       <h3>Sair</h3>
       <div class="row" style="grid-column:1/-1"><button class="btn sec" id="btnFull">Sair / entrar da tela cheia</button><button class="btn" id="btnQuit" style="background:linear-gradient(90deg,#ff5a6e,#c2185b)">Fechar o karaokê</button></div>
-      <p style="grid-column:1/-1;font-size:calc(var(--u)*1.35)">“Fechar o karaokê” fecha esta tela e o servidor (a janela preta). Atalho: <kbd>Alt</kbd>+<kbd>F4</kbd> fecha só a tela.</p>
+      <p style="grid-column:1/-1;font-size:calc(var(--u)*1.35)">“Fechar o karaokê” fecha esta tela e o servidor (a janela preta). Atalho na TV: <kbd>F12</kbd> (dá para trocar em Teclas). Com senha configurada, dá para desligar também pelo celular.</p>
     </div>
   </div>
 </div>
@@ -190,6 +191,13 @@ body.playing #toast{top:calc(var(--u)*26)}
     <h2 id="bTitle">Escolher pasta <small><kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> abrir/escolher · <kbd>⌫</kbd> voltar · <kbd>Esc</kbd> cancelar</small></h2>
     <div class="bPath" id="bPath"></div>
     <ul class="bList" id="bList"></ul>
+  </div>
+</div>
+
+<div class="overlay hidden" id="quitOv">
+  <div class="panel glass" style="max-width:calc(var(--u)*70);text-align:center;align-items:center">
+    <h2>Fechar o karaokê?</h2><p>A tela e o servidor serão desligados.</p>
+    <div class="row" style="justify-content:center"><button class="btn sec" id="qNo">Cancelar <kbd>Esc</kbd></button><button class="btn" id="qYes" style="background:linear-gradient(90deg,#ff5a6e,#c2185b)">Fechar <kbd>Enter</kbd></button></div>
   </div>
 </div>
 
@@ -212,8 +220,8 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
   ['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],
-  ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar']];
-const DEFKEYS = {confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC'};
+  ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
+const DEFKEYS = {confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
 const saveKeys = () => { try { localStorage.setItem('karaoke.keys', JSON.stringify(KEYS)); } catch {} };
 const keyLabel = k => ({SPACE:'Espaço', ENTER:'Enter', ESC:'Esc', ARROWUP:'↑', ARROWDOWN:'↓', ARROWLEFT:'←', ARROWRIGHT:'→', BACKSPACE:'⌫', PAGEUP:'PgUp', PAGEDOWN:'PgDn'}[k] || k || '—');
@@ -536,14 +544,14 @@ function renderUpd(c){
 }
 async function openSetup(keepDraft){
   const c = await api('/api/config');
-  if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; }
+  if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c);
   $('#cfInfo').textContent = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: ${c.catalogSize.toLocaleString('pt-BR')} músicas${c.catalogFound ? ' (' + c.catalogFound + ')' : ' — Dados_Ct.Ini não encontrado'}`;
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
@@ -603,8 +611,10 @@ function browseKey(e, k){
 }
 $('#btnRescan').onclick = async () => { toast('Lendo as pastas…'); const r = await api('/api/rescan', {}); toast(`${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, 'ok'); openSetup(true); };
 $('#btnFull').onclick = () => toggleFullscreen();
-$('#btnQuit').onclick = async () => { if (!confirm('Fechar o karaokê? A tela e o servidor serão desligados.')) return;
-  toast('Fechando…'); try { await api('/api/quit', {}); } catch {} setTimeout(() => { try { window.close(); } catch {} document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#a9a6d6;font:24px system-ui">Karaokê fechado. Pode fechar esta janela (Alt+F4).</div>'; }, 1500); };
+async function doQuit(){ closeOverlay();
+  toast('Fechando…'); try { await api('/api/quit', {}); } catch {} setTimeout(() => { try { window.close(); } catch {} document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#a9a6d6;font:24px system-ui">Karaokê fechado. Pode fechar esta janela (Alt+F4).</div>'; }, 1500); }
+$('#btnQuit').onclick = () => openOverlay('quit');
+$('#qYes').onclick = doQuit; $('#qNo').onclick = () => closeOverlay();
 $('#btnResetKeys').onclick = () => { KEYS = {...DEFKEYS}; saveKeys(); renderKeys(); toast('Teclas padrão restauradas', 'ok'); };
 
 function openStats(){
@@ -641,6 +651,7 @@ document.addEventListener('keydown', async e => {
     else if (k === 'ENTER') { e.preventDefault(); if (src === 'youtube' && $('#searchInput').value.trim() !== ytQuery) ytSearch(); else reserveSel(); }
     return;
   }
+  if (overlay === 'quit') { e.preventDefault(); if (k === 'ENTER' || k === K.quit) doQuit(); else if (k === 'ESC') closeOverlay(); return; }
   if (overlay === 'setup') { if (k === 'ESC') { e.preventDefault(); closeOverlay(); } return; }
   if (overlay === 'stats') { e.preventDefault();
     if (k === 'Z') { await cmd('zeroPartial'); toast('Contador parcial zerado', 'ok'); }
@@ -665,6 +676,7 @@ document.addEventListener('keydown', async e => {
     case 'stats': openStats(); break;
     case 'setup': openSetup(); break;
     case 'fullscreen': toggleFullscreen(); break;
+    case 'quit': openOverlay('quit'); break;
     case 'exit': if (isPlaying()) { cmd('stop'); toast(ST.queue.length ? 'Parado. Enter continua a fila.' : 'Parado.'); } else if (codeBuf) { codeBuf = ''; renderCode(); } break;
   }
 });

@@ -17,7 +17,7 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 /* ---------------- configuração ---------------- */
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30,
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true,
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -179,7 +179,7 @@ function publicState() {
   const pub = it => it && (({ owner, ...rest }) => rest)(it);
   return { type: 'state', queue: S.queue.map(pub), current: pub(S.current), paused: S.paused, stopped: S.stopped,
     waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
-    title: CFG.title, version: VERSION, locked: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
+    title: CFG.title, version: VERSION, locked: !!CFG.pin, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
 const clients = new Set();
 function send(res, obj) { try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {} }
@@ -211,6 +211,19 @@ function maybeStart() { if (!S.current && !S.waitUntil && !S.stopped && S.queue.
 const posOf = it => S.current && S.current.id === it.id ? 0 : S.queue.indexOf(it) + 1;
 function label(it) { return it.type === 'yt' ? `YouTube · ${it.title}` : `${it.code} · ${it.title || 'sem nome'}`; }
 
+/* Fila justa: a 1ª música de cada cantor vem antes da 2ª de qualquer um, e assim por diante.
+   O cantor é identificado pelo nome (sem acento/maiúscula); reservas sem nome formam um grupo só. */
+const singerKey = it => String(it.by || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function enqueue(it) {
+  if (!CFG.fairQueue) { S.queue.push(it); return; }
+  const cnt = new Map(), key = singerKey(it);
+  if (S.current) cnt.set(singerKey(S.current), 1); // quem está cantando agora já usou a rodada 0
+  const roundOf = q => { const k = singerKey(q), r = cnt.get(k) || 0; cnt.set(k, r + 1); return r; };
+  const rounds = S.queue.map(roundOf);
+  const mine = cnt.get(key) || 0; // rodada em que a nova música entra
+  const at = rounds.findIndex(r => r > mine);
+  if (at < 0) S.queue.push(it); else S.queue.splice(at, 0, it);
+}
 function reserveLocal(rawCode, by, cid) {
   const code = String(rawCode || '').replace(/\D/g, '').slice(-5).padStart(5, '0');
   if (!/^\d{5}$/.test(code) || code === '00000') return { ok: false, msg: 'Código inválido' };
@@ -218,7 +231,7 @@ function reserveLocal(rawCode, by, cid) {
   if (!f) return { ok: false, msg: s ? `Sem vídeo na pasta: ${code} · ${s.title}` : `Código ${code} não encontrado` };
   if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — só toca no RPS` };
   const it = { id: uid(), type: 'local', code, ...songInfo(code), by: String(by || '').slice(0, 24), ext: f.ext, owner: String(cid || '').slice(0, 64) };
-  S.queue.push(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
+  enqueue(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
   return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it), id: it.id };
 }
@@ -242,7 +255,7 @@ async function reserveYt(body) {
   let title = String(body.title || ''), channel = String(body.channel || '');
   if (!title) { try { const j = await getJSON(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`); title = j.title || ''; channel = j.author_name || ''; } catch { title = 'Vídeo do YouTube'; } }
   const it = { id: uid(), type: 'yt', yt: id, title: title.slice(0, 140), artist: channel.slice(0, 80), by: String(body.by || '').slice(0, 24), owner: String(body.cid || '').slice(0, 64) };
-  S.queue.push(it); maybeStart(); broadcastState();
+  enqueue(it); maybeStart(); broadcastState();
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
   return { ok: true, msg: `Reservada: ${label(it)}`, pos: posOf(it), id: it.id };
 }
@@ -360,6 +373,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST') {
       const b = await body(req);
+      if (p === '/api/quit' && !isLocal(req) && CFG.pin && canControl(req, b)) { json(res, { ok: true }); setTimeout(quitAll, 300); return; }
       if (['/api/config', '/api/rescan', '/api/update', '/api/quit'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
@@ -393,6 +407,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.youtubeApiKey === 'string' && !b.youtubeApiKey.startsWith('••••')) CFG.youtubeApiKey = b.youtubeApiKey.trim();
         if (typeof b.resetTom === 'boolean') CFG.resetTom = b.resetTom;
         if (typeof b.pin === 'string') CFG.pin = b.pin.trim().slice(0, 20);
+        if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
         if (b.gapSeconds != null) CFG.gapSeconds = Math.max(0, Math.min(300, Math.round(+b.gapSeconds || 0)));
         if (b.volume != null) CFG.volume = Math.max(0, Math.min(100, +b.volume || 0));
         saveCfg(); await scanVideos(); loadCatalog(true); broadcastState();
