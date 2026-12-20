@@ -363,6 +363,7 @@ $('#versSkip').addEventListener('click', () => { $('#versModal').classList.add('
 /* explorar: ritmos → artistas → músicas; lançamentos; mais cantadas; favoritos da galera */
 const GICON = {'Sertanejo':'🤠','Pagode e Samba':'🥁','Forró e Piseiro':'🪗','Axé':'🎉','MPB':'🎼','Rock Nacional':'🎸','Pop Nacional':'🎤','Românticas e Bregas':'💘','Jovem Guarda e Anos 60':'📻','Gospel':'🙏','Funk e Rap':'🔊','Infantil':'🧸','Internacional Pop':'🌎','Internacional Rock':'🤘','Country':'🐎','Latinas':'💃','Clássicos e Standards':'🎷','Japonesas':'🎌','Coreanas (K-pop)':'💜','Italianas':'🍝','Francesas':'🥐','Internacional (vários)':'🌐','Outros':'🎵'};
 let X = {mode:'home', g:-1, ai:-1, list:null, title:''}, xAvail = true;
+const gl = ai => { const v = AG[ai]; return Array.isArray(v) ? v : [v ?? 0]; }; // ritmos do artista (pode ser mais de um)
 const playable = c => localOk(c) || viaYt(c) || YTSET.has(c);
 function xSongs(filter){ const out = []; for (const s of CAT.values()) if (filter(s) && (!xAvail || playable(s.code))) out.push(s); return out; }
 function songLi(s, extra){ const [bc, lbl] = badge(s.code);
@@ -373,7 +374,7 @@ async function xRender(){
   if (!CAT.size) { H.innerHTML = '<div class="empty">Carregando o catálogo…</div>'; return; }
   if (X.mode === 'home') {
     xCrumb([['Explorar', 'home']]);
-    const cnt = new Array(GEN.length).fill(0); for (const s of CAT.values()) if (!xAvail || playable(s.code)) cnt[AG[s.ai] ?? 0]++;
+    const cnt = new Array(GEN.length).fill(0); for (const s of CAT.values()) if (!xAvail || playable(s.code)) for (const j of gl(s.ai)) cnt[j]++;
     H.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
         <button class="xcard" data-xs="new">🆕<b>Lançamentos</b></button><button class="xcard" data-xs="top">🔥<b>Mais cantadas</b></button><button class="xcard" data-xs="favs">💖<b>Favoritos da galera</b></button></div>
       <div style="font-size:13px;color:var(--muted);margin:4px 2px 8px">Ritmos</div>
@@ -382,7 +383,7 @@ async function xRender(){
   }
   if (X.mode === 'artists') {
     xCrumb([['Explorar', 'home'], [GEN[X.g], 'artists']]);
-    const by = new Map(); for (const s of CAT.values()) if ((AG[s.ai] ?? 0) === X.g && (!xAvail || playable(s.code))) { const e = by.get(s.ai) || {ai:s.ai, name:s.artist, n:0}; e.n++; by.set(s.ai, e); }
+    const by = new Map(); for (const s of CAT.values()) if (gl(s.ai).includes(X.g) && (!xAvail || playable(s.code))) { const e = by.get(s.ai) || {ai:s.ai, name:s.artist, n:0}; e.n++; by.set(s.ai, e); }
     const q = norm($('#xq').value.trim()); let arr = [...by.values()].filter(a => !q || norm(a.name).includes(q)).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
     L.innerHTML = arr.slice(0, 400).map(a => `<li data-xa="${a.ai}" style="grid-template-columns:1fr auto"><div class="t">${esc(a.name)}</div><span class="b bn">${a.n} música${a.n > 1 ? 's' : ''}</span></li>`).join('') || '<li class="empty" style="grid-template-columns:1fr">Nenhum artista com músicas disponíveis. Toque em “Só as que tocam” para ver tudo.</li>';
     return;
@@ -394,7 +395,7 @@ async function xRender(){
   }
   if (X.mode === 'new') {
     xCrumb([['Explorar', 'home'], ['Lançamentos', 'new']]);
-    const list = xSongs(s => +s.code < 19000 && !/Japonesas/.test(GEN[AG[s.ai]] || '')).sort((a, b) => b.code.localeCompare(a.code)).slice(0, 300);
+    const list = xSongs(s => +s.code < 19000 && !gl(s.ai).some(j => /Japonesas|Coreanas/.test(GEN[j] || ''))).sort((a, b) => b.code.localeCompare(a.code)).slice(0, 300);
     L.innerHTML = list.map(s => songLi(s)).join(''); return;
   }
   if (X.mode === 'top' || X.mode === 'favs') {

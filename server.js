@@ -85,7 +85,9 @@ function loadRitmos() { const f = [path.join(BASE, 'catalogo-extra', 'ritmos.jso
 function ritmoOf(artist) {
   const A = RITMOS.artistas || {}, k = fold(artist);
   if (A[k]) return A[k];
-  for (const part of String(artist).split(/\s+-\s+|\s+(?:part\.?|feat\.?|ft\.?)\s+/i)) { const r = A[fold(part)]; if (r) return r; }
+  const acc = []; // dueto ou participação: junta os ritmos de cada artista
+  for (const part of String(artist).split(/\s+-\s+|\s+(?:part\.?|feat\.?|ft\.?)\s+/i)) { const r = A[fold(part)]; for (const x of (Array.isArray(r) ? r : r ? [r] : [])) if (!acc.includes(x)) acc.push(x); }
+  if (acc.length) return acc.length === 1 ? acc[0] : acc;
   if (/infantil|crian[cç]a/i.test(artist)) return 'Infantil';
   return 'Outros';
 } // arquivos do catálogo do programa (pasta catalogo-extra)
@@ -157,7 +159,8 @@ function loadCatalog(force) {
   }
   catV++; catSource = src; catMtime = mtime;
   const G = RITMOS.ordem && RITMOS.ordem.length ? RITMOS.ordem : ['Outros'];
-  const g = artists.map(a => { const r = ritmoOf(a); const i = G.indexOf(r); return i < 0 ? G.indexOf('Outros') : i; });
+  const gi = r => { const i = G.indexOf(r); return i < 0 ? Math.max(0, G.indexOf('Outros')) : i; };
+  const g = artists.map(a => { const r = ritmoOf(a); return Array.isArray(r) ? r.map(gi) : gi(r); }); // um artista pode estar em mais de um ritmo
   catJSON = Buffer.from(JSON.stringify({ v: catV, a: artists, s: rows, G, g }));
   catGz = zlib.gzipSync(catJSON, { level: 6 });
   if (src) { log(`Catálogo: ${CAT.size} músicas — ${src}`); for (const i of info) log(`  ${i.path}: ${i.songs} músicas (${i.added} novas)`); }
