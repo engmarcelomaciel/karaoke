@@ -149,4 +149,5 @@ kbd{font-family:inherit;font-weight:700;color:var(--ink);padding:calc(var(--u)*.
 #searchOv.mini .fstar{font-size:calc(var(--u)*1.4)}
 .results li{grid-template-columns:auto 1fr auto auto}
 .ctlBar button.on{color:#ffd54a}
+.form .chk input[type=time]{width:auto;min-width:6.5em;height:auto;accent-color:auto}
 </style>

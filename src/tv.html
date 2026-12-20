@@ -218,7 +218,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <p style="grid-column:1/-1;font-size:calc(var(--u)*1.25);color:var(--muted);margin:0">Use “16:9” para simular aqui no ultra-wide como vai ficar na TV. Vale para os vídeos da pasta; os do YouTube sempre mantêm a proporção.</p>
       <h3>YouTube: aprender sozinho</h3>
       <div style="grid-column:1/-1;font-size:calc(var(--u)*1.4);display:grid;gap:calc(var(--u)*.8)">
-        <label class="chk"><input type="checkbox" id="cfLearn"> Todo dia às <input type="time" id="cfLearnTime" style="font:inherit;font-size:inherit;color:var(--ink);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:6px;padding:0 4px;margin:0 4px"> usar a sobra da cota do dia (sempre guarda 20 buscas de reserva) para já deixar pronta a versão do YouTube das músicas sem vídeo na pasta</label>
+        <label class="chk"><input type="checkbox" id="cfLearn"> Todo dia às <input type="time" id="cfLearnTime" style="font:inherit;font-size:inherit;color:var(--ink);color-scheme:dark;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin:0 6px;width:auto;min-width:6.5em;display:inline-block"> usar a sobra da cota do dia (sempre guarda 20 buscas de reserva) para já deixar pronta a versão do YouTube das músicas sem vídeo na pasta</label>
         <p style="margin:0;font-size:calc(var(--u)*1.25);color:var(--muted)">A cota do YouTube zera às 04h (mar–nov) ou 05h (nov–mar) de Brasília. Escolha um horário em que o computador costuma estar ligado, de preferência depois do uso — por exemplo 23:30.</p>
         <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="learnInfo" style="flex:1 1 100%;color:var(--muted)"></span>
           <button class="btn sec sm" id="btnLearnNow">Aprender agora</button><button class="btn sec sm" id="btnLearnTask">Agendar no Windows às 23:30 (mesmo com o programa fechado)</button></div>
@@ -738,7 +738,8 @@ let learnPoll = null;
 $('#btnLearnNow').onclick = async () => { const r = await api('/api/learn', {run:true}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn);
   clearInterval(learnPoll); learnPoll = setInterval(async () => { const x = await api('/api/learn', {}); renderLearn(x.learn); if (!x.learn.running) { clearInterval(learnPoll); toast(x.learn.msg, 'ok'); } }, 3000); };
 $('#btnLearnTask').onclick = async () => { const on = !$('#btnLearnTask').dataset.on; toast(on ? 'Criando a tarefa agendada…' : 'Removendo…'); const r = await api('/api/learn', {task:on}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn); };
-$('#btnShare').onclick = async () => { toast('Compartilhando…'); const r = await api('/api/share', {}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn); };
+$('#btnShare').onclick = async () => { const tk = $('#cfGh').value.trim(); if (tk && !tk.startsWith('••••')) await api('/api/config', {githubToken:tk}); // salva o token colado antes
+  toast('Compartilhando…'); const r = await api('/api/share', {}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn); };
 $('#btnBadReset').onclick = async () => { const r = await api('/api/naogostei-reset', {}); renderLearn(null, r.bad); toast('Lista de “não gostei” zerada', 'ok'); };
 $('#btnAddDir').onclick = () => openBrowse('dir', '', p => { if (!draftDirs.includes(p)) draftDirs.push(p); renderDirs(); saveSetup(); });
 $('#btnPickCat').onclick = () => { const cur = $('#cfCat').value.trim(); openBrowse('file', cur ? cur.replace(/[\\/][^\\/]*\.ini$/i, '') : (draftDirs[0] || ''), p => { $('#cfCat').value = p; saveSetup(); }); };
