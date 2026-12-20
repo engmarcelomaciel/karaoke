@@ -74,7 +74,21 @@ function parseCatalog(text) {
    Os arquivos são lidos do mais antigo para o mais novo; o mais novo prevalece, e os campos vazios são completados pelos outros. */
 const INI_RE = /^dados[ _-]?ct.*\.ini$/i;
 let INI_LIST = [], INI_FROM_SCAN = new Set(), CAT_FILES = [];
-const EXTRA_DIR = path.join(BASE, 'catalogo-extra'), EXTRA_NAMES = ['Dados_Ct_Karaoke.ini'];
+const EXTRA_DIR = path.join(BASE, 'catalogo-extra'), EXTRA_NAMES = ['musicas.ini'];
+const EXTRA_INI = /^[\w.-]+\.ini$/i;
+/* ritmos (sertanejo, pagode…) por artista: catalogo/ritmos.json */
+const ACC = { á:'a', à:'a', â:'a', ã:'a', ä:'a', é:'e', è:'e', ê:'e', ë:'e', í:'i', ì:'i', î:'i', ï:'i', ó:'o', ò:'o', ô:'o', õ:'o', ö:'o', ú:'u', ù:'u', û:'u', ü:'u', ç:'c', ñ:'n', ý:'y' };
+const fold = s => String(s || '').toLowerCase().replace(/[áàâãäéèêëíìîïóòôõöúùûüçñý]/g, c => ACC[c]).replace(/[^a-z0-9]+/g, ' ').trim();
+let RITMOS = { ordem: [], artistas: {} };
+function loadRitmos() { const f = [path.join(BASE, 'catalogo-extra', 'ritmos.json'), path.join(__dirname, 'catalogo', 'ritmos.json')].find(p => { try { return fs.statSync(p).isFile(); } catch { return false; } });
+  RITMOS = f ? readJSON(f, RITMOS) : RITMOS; }
+function ritmoOf(artist) {
+  const A = RITMOS.artistas || {}, k = fold(artist);
+  if (A[k]) return A[k];
+  for (const part of String(artist).split(/\s+-\s+|\s+(?:part\.?|feat\.?|ft\.?)\s+/i)) { const r = A[fold(part)]; if (r) return r; }
+  if (/infantil|crian[cç]a/i.test(artist)) return 'Infantil';
+  return 'Outros';
+} // arquivos do catálogo do programa (pasta catalogo-extra)
 const BUNDLED_DIR = path.join(__dirname, 'catalogo'); // cópia que vem dentro do programa
 /* Na primeira vez (ou se algum arquivo sumiu), copia o catálogo e as versões do YouTube que vêm dentro do programa.
    Depois eles são mantidos atualizados pelo GitHub. */
@@ -82,9 +96,9 @@ function seedBundled() {
   try {
     fs.mkdirSync(EXTRA_DIR, { recursive: true });
     let keep = EXTRA_NAMES; try { const l = fs.readFileSync(path.join(BUNDLED_DIR, 'lista.txt'), 'utf8').split(/\r?\n/).map(x => x.trim()).filter(Boolean); if (l.length) keep = l; } catch {}
-    for (const f of fs.readdirSync(EXTRA_DIR)) if (/^dados[ _-]?ct.*\.ini$/i.test(f) && !keep.some(n => n.toLowerCase() === f.toLowerCase())) { fs.rmSync(path.join(EXTRA_DIR, f), { force: true }); log('Catálogo antigo removido:', f); }
+    for (const f of fs.readdirSync(EXTRA_DIR)) if (EXTRA_INI.test(f) && !keep.some(n => n.toLowerCase() === f.toLowerCase())) { fs.rmSync(path.join(EXTRA_DIR, f), { force: true }); log('Catálogo antigo removido:', f); }
     for (const name of fs.readdirSync(BUNDLED_DIR)) {
-      if (!/^dados[ _-]?ct.*\.ini$|^youtube\.json$/i.test(name)) continue;
+      if (!EXTRA_INI.test(name) && !/^(youtube|ritmos)\.json$/i.test(name)) continue;
       const dst = path.join(EXTRA_DIR, name);
       if (!fs.existsSync(dst)) { fs.writeFileSync(dst, fs.readFileSync(path.join(BUNDLED_DIR, name))); log('Catálogo embutido copiado:', name); }
     }
@@ -99,7 +113,7 @@ function refreshIniList() {
   for (const f of INI_FROM_SCAN) set.add(f);
   if (!set.size) findIni(BASE, 2).forEach(f => set.add(f));
   for (const f of [...set]) if (isExtra(f) || path.resolve(f).toLowerCase().startsWith(path.resolve(BUNDLED_DIR).toLowerCase() + path.sep)) set.delete(f);
-  if (CFG.extraCatalog !== false) findIni(EXTRA_DIR, 0).forEach(f => set.add(f)); // catálogo complementar baixado do GitHub
+  if (CFG.extraCatalog !== false) { try { for (const f of fs.readdirSync(EXTRA_DIR)) if (EXTRA_INI.test(f)) set.add(path.join(EXTRA_DIR, f)); } catch {} } // catálogo complementar baixado do GitHub
   INI_LIST = [...set].filter(f => { try { return fs.statSync(f).isFile(); } catch { return false; } });
 }
 function findIni(dir, depth) {
@@ -142,7 +156,9 @@ function loadCatalog(force) {
     const r = [s.code, aIdx.get(s.artist), s.title]; if (s.start) r.push(s.start); rows.push(r);
   }
   catV++; catSource = src; catMtime = mtime;
-  catJSON = Buffer.from(JSON.stringify({ v: catV, a: artists, s: rows }));
+  const G = RITMOS.ordem && RITMOS.ordem.length ? RITMOS.ordem : ['Outros'];
+  const g = artists.map(a => { const r = ritmoOf(a); const i = G.indexOf(r); return i < 0 ? G.indexOf('Outros') : i; });
+  catJSON = Buffer.from(JSON.stringify({ v: catV, a: artists, s: rows, G, g }));
   catGz = zlib.gzipSync(catJSON, { level: 6 });
   if (src) { log(`Catálogo: ${CAT.size} músicas — ${src}`); for (const i of info) log(`  ${i.path}: ${i.songs} músicas (${i.added} novas)`); }
   else if (lastScan || !CFG.videoDirs.length) log('Catálogo Dados_Ct.Ini não encontrado — informe nas configurações (tecla E)');
@@ -297,7 +313,9 @@ function startNext() {
   cancelWait(); retire();
   S.current = S.queue.shift() || null; S.paused = false;
   if (S.current) {
-    S.current.startedAt = Date.now(); STATS.total++; STATS.partial++; saveStats();
+    S.current.startedAt = Date.now(); STATS.total++; STATS.partial++;
+    if (S.current.code) { STATS.plays = STATS.plays || {}; STATS.plays[S.current.code] = (STATS.plays[S.current.code] || 0) + 1; } // mais cantadas
+    saveStats();
     if (CFG.resetTom) S.tom = 0;
   } else maybeStartIdle();
   broadcastState();
@@ -598,10 +616,10 @@ async function syncExtraCatalog() {
   if (CFG.extraCatalog === false || !/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) return;
   let changed = false, names = EXTRA_NAMES;
   try { // a lista de arquivos complementares fica no GitHub: novos catálogos chegam sem precisar de versão nova
-    const l = (await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/lista.txt`)).toString('utf8').split(/\r?\n/).map(x => x.trim()).filter(x => /^dados[ _-]?ct[\w.-]*\.ini$/i.test(x));
+    const l = (await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/lista.txt`)).toString('utf8').split(/\r?\n/).map(x => x.trim()).filter(x => EXTRA_INI.test(x));
     if (l.length) names = l;
   } catch {}
-  try { for (const f of fs.readdirSync(EXTRA_DIR)) if (/^dados[ _-]?ct.*\.ini$/i.test(f) && !names.some(n => n.toLowerCase() === f.toLowerCase())) { fs.rmSync(path.join(EXTRA_DIR, f), { force: true }); changed = true; log('Catálogo antigo removido:', f); } } catch {}
+  try { for (const f of fs.readdirSync(EXTRA_DIR)) if (EXTRA_INI.test(f) && !names.some(n => n.toLowerCase() === f.toLowerCase())) { fs.rmSync(path.join(EXTRA_DIR, f), { force: true }); changed = true; log('Catálogo antigo removido:', f); } } catch {}
   for (const name of names) {
     try {
       const buf = await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/${name}`);
@@ -618,6 +636,11 @@ async function syncExtraCatalog() {
     if (j && typeof j === 'object') { let old = null; try { old = fs.readFileSync(SHARED_FILE); } catch {}
       if (!old || !old.equals(buf)) { fs.mkdirSync(EXTRA_DIR, { recursive: true }); fs.writeFileSync(SHARED_FILE, buf); loadShared(); log(`Versões do YouTube compartilhadas: ${Object.keys(SHARED).length}`); } }
   } catch (e) { if (!/404/.test(e.message)) log('YouTube compartilhado:', e.message); }
+  try { // ritmos
+    const buf = await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/ritmos.json`); JSON.parse(buf.toString('utf8'));
+    const dst = path.join(EXTRA_DIR, 'ritmos.json'); let old = null; try { old = fs.readFileSync(dst); } catch {}
+    if (!old || !old.equals(buf)) { fs.mkdirSync(EXTRA_DIR, { recursive: true }); fs.writeFileSync(dst, buf); loadRitmos(); changed = true; log('Ritmos atualizados'); }
+  } catch (e) { if (!/404/.test(e.message)) log('Ritmos:', e.message); }
   if (changed && loadCatalog(true)) { broadcastState(); toastAll('Catálogo atualizado com músicas novas', 'ok'); }
 }
 /* Dono do repositório: com um token do GitHub configurado, manda as versões que este karaokê aprendeu para o arquivo compartilhado. */
@@ -746,6 +769,12 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   try {
     if (req.method === 'GET') {
+      if (p === '/api/explore-top') { // mais cantadas e favoritos da galera
+        const plays = Object.entries(STATS.plays || {}).sort((a, b) => b[1] - a[1]).slice(0, 150);
+        const fc = {}; for (const r of Object.values(FAV)) for (const it of r.items || []) if (it.code) fc[it.code] = (fc[it.code] || 0) + 1;
+        const favs = Object.entries(fc).sort((a, b) => b[1] - a[1]).slice(0, 150);
+        return json(res, { ok: true, plays, favs });
+      }
       if (p === '/api/state-ping') return json(res, { karaoke: true, version: VERSION, title: CFG.title, android: IS_ANDROID });
       if (p === '/' || p === '/tv') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page('tv.html')); }
       if (p === '/m' || p === '/m/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page('m.html')); }
@@ -1035,6 +1064,7 @@ function openBrowser() {
 }
 guessVideoDir();
 if (CFG.extraCatalog !== false) seedBundled();
+loadRitmos();
 loadShared();
 loadCatalog(true);
 saveCfg();

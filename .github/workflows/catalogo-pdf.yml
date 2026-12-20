@@ -3,7 +3,7 @@ name: PDF do catálogo
 on:
   push:
     branches: [main]
-    paths: ['catalogo/Dados_Ct_Karaoke.ini', 'tools/catalogo_pdf.py']
+    paths: ['catalogo/musicas.ini', 'tools/catalogo_pdf.py', 'tools/generos.txt', 'tools/generos.py']
   workflow_dispatch:
 
 permissions:
@@ -17,10 +17,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install reportlab==4.2.5
-      - run: python tools/catalogo_pdf.py catalogo/Dados_Ct_Karaoke.ini docs/Catalogo-Karaoke.pdf
+      - run: python tools/catalogo_pdf.py catalogo/musicas.ini docs/Catalogo-Karaoke.pdf
+      - run: python tools/generos.py catalogo/musicas.ini tools/generos.txt catalogo/ritmos.json
       - name: Gravar o PDF novo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/Catalogo-Karaoke.pdf
-          git diff --cached --quiet || (git commit -m "PDF do catálogo atualizado" && git push)
+          git add docs/Catalogo-Karaoke.pdf catalogo/ritmos.json
+          git diff --cached --quiet || (git commit -m "PDF do catálogo e ritmos atualizados" && git push)

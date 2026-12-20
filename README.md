@@ -11,6 +11,8 @@ Não precisa instalar nada além do próprio programa.
 
 ---
 
+> **Aviso:** programa feito por Marcelo Maciel para **uso pessoal**, sem fins comerciais. É fornecido "como está", sem garantia, e o autor **não se responsabiliza** por nenhum problema decorrente do uso. Não inclui músicas nem vídeos: cada usuário é responsável pelo conteúdo que usa. Veja a [licença](LICENSE).
+
 📄 **[Catálogo completo em PDF](https://github.com/engmarcelomaciel/karaoke/raw/main/docs/Catalogo-Karaoke.pdf)**: todas as músicas por artista, com o código. É atualizado sozinho quando entram músicas novas.
 
 ## Sumário
@@ -92,7 +94,7 @@ Mesmo assim, o iPhone funciona como **controle**: é só ler o QR Code. Ele tamb
    - **Não feche a janela preta** enquanto estiver usando. Pode deixá-la minimizada.
 4. Na tela do karaokê, aperte **`F2`** para abrir as **Configurações** e faça o seguinte:
    - **Pastas das músicas:** clique em **"+ Adicionar pasta"** e escolha a pasta onde estão os vídeos. Pode ter várias pastas, e as subpastas também são lidas.
-   - **Catálogo Dados_Ct (opcional):** o programa já vem com o catálogo. Só se você tiver um `Dados_Ct.Ini` próprio, clique em **"Procurar…"** e escolha o arquivo ou a pasta onde ele está. Se ele estiver dentro da pasta das músicas, é encontrado sozinho.
+   - **Catálogo próprio (opcional):** o programa já vem com o catálogo. Só se você tiver um catálogo próprio (arquivo `.ini`), clique em **"Procurar…"** e escolha o arquivo ou a pasta onde ele está. Se ele estiver dentro da pasta das músicas, é encontrado sozinho.
    - Clique em **Salvar**.
 5. Pronto! Digite o **código da música** e aperte **Enter**.
 
@@ -153,14 +155,14 @@ O **número no nome do arquivo** é o código da música:
 - **Formatos que não tocam no navegador:** `avi`, `mpg`, `wmv`, `vob` e outros. Eles aparecem como "formato não suportado". Converta para MP4 se quiser usar.
 - **Arquivos `.rps`** são protegidos e **não tocam** aqui. Essas músicas podem tocar pela versão do YouTube (veja a [seção 8](#8-youtube)).
 
-### Catálogo (`Dados_Ct.Ini`)
+### Catálogo
 
 É o arquivo que diz o **nome da música e o artista** de cada código, e às vezes o começo da letra.
 
 - **O programa já vem com um catálogo de mais de 37 mil músicas**, que é atualizado sozinho pelo GitHub. Não precisa ter nenhum arquivo para começar.
-- Se você tiver um `Dados_Ct.Ini` próprio, escolha em Configurações: **o seu tem prioridade** sobre o do programa.
+- Se você tiver um catálogo próprio (arquivo `.ini` com `[código]`, `Artista=` e `Musica=`), escolha em Configurações: **o seu tem prioridade** sobre o do programa.
 
-- **Pode ter vários `Dados_Ct*.Ini`**, nas pastas das músicas e nas subpastas. O programa junta todos.
+- **Pode ter vários catálogos**, nas pastas das músicas e nas subpastas. O programa junta todos.
   - Quando o mesmo código aparece em mais de um arquivo, **vale o arquivo mais novo**.
   - Os campos vazios são completados com os dos outros arquivos.
 - Se você trocar ou atualizar o arquivo, o programa **percebe sozinho** em até 30 segundos. Não precisa reiniciar.
@@ -261,6 +263,7 @@ O teclado do Mac não tem algumas teclas do PC, e as teclas F precisam do **fn**
   - 🟢 **Na pasta**: tem vídeo e toca normal;
   - 🔴 **YouTube**: vai tocar pelo YouTube;
   - **só .rps** / **sem vídeo**: não toca, a não ser que o YouTube esteja ativado.
+- **🧭 Explorar:** para quem está indeciso. Escolha um **ritmo** (sertanejo, pagode, forró, rock, MPB, gospel, internacional…), depois o **artista**, e veja as músicas dele. Também tem **🆕 Lançamentos**, **🔥 Mais cantadas** (as que mais tocaram neste karaokê) e **💖 Favoritos da galera** (as mais guardadas nos favoritos). O botão "Só as que tocam" esconde as que não têm vídeo nem versão do YouTube.
 - **🎲 Aleatória:** sorteia uma música e coloca na fila com o seu nome.
 - **🎧 Prévia:** toque em *prévia* para ouvir a música no próprio celular antes de reservar. Toca o vídeo da pasta ou a versão do YouTube, e dá para reservar dali mesmo.
 - **Favoritos (☆):** toque na estrela para guardar a música.
@@ -374,7 +377,7 @@ Para desfazer os descartes, use **Configurações → Desfazer "não gostei"**.
 | Nome para os favoritos desta TV | De quem são os favoritos da TV. Use o mesmo nome do celular para ter a mesma lista nos dois |
 | Volume inicial | Volume ao abrir o programa |
 | Pastas das músicas | Onde estão os vídeos (várias pastas; as subpastas também são lidas) |
-| Catálogo Dados_Ct | Arquivo ou pasta do catálogo |
+| Catálogo próprio | Arquivo `.ini` ou pasta com o seu catálogo (opcional) |
 | Chave da API do YouTube | Veja a [seção 8](#8-youtube) |
 | Intervalo entre músicas | Segundos de "Prepare-se" entre uma música e outra (0 = sem intervalo) |
 | Senha dos comandos no celular | Veja a [seção 6](#6-usando-pelo-celular) |
@@ -463,3 +466,9 @@ Ficam na mesma pasta do `.exe`. Se você copiar a pasta inteira para outro compu
 4. As instalações se atualizam sozinhas.
 
 Rodar localmente: `npm ci && bash build.sh && node server.js`, depois abra `http://localhost:8080/`.
+
+---
+
+## Licença
+
+Uso **pessoal e não comercial**, sem garantia e sem responsabilidade do autor. Texto completo em [LICENSE](LICENSE).

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Gera catalogo/ritmos.json (artista -> ritmo) a partir de catalogo/musicas.ini e tools/generos.txt.
+Artistas que não estão na lista: usa o 1º artista de um dueto ("X - Y"), o código e o idioma dos títulos."""
+import re, json, unicodedata, collections, sys
+ini, lista, out = sys.argv[1], sys.argv[2], sys.argv[3]
+def key(s):
+    s = unicodedata.normalize('NFD', s.lower()); s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
+    return re.sub(r'[^a-z0-9]+', ' ', s).strip()
+ORDER = []
+manual = {}
+for line in open(lista, encoding='utf-8'):
+    line = line.strip()
+    if not line or line.startswith('#') or ':' not in line: continue
+    g, names = line.split(':', 1); g = g.strip(); ORDER.append(g)
+    for n in names.split(';'):
+        k = key(n)
+        if k and k not in manual: manual[k] = g
+EN = set('the you me my love i it is your of in on to and be all what don t can s baby girl heart night time way never one like we no so do let just are this that when go for with oh yeah know want need'.split())
+ES = set('el la de que mi te tu amor no y en por un una yo me corazon como mas lo se es'.split())
+PT = set('o a de que eu meu minha voce amor nao e em um uma pra por mais te seu sua coracao vida quando tudo amo'.split())
+txt = open(ini, encoding='utf-8-sig').read().replace('\r', '')
+info = collections.defaultdict(lambda: {'n': 0, 'hi': 0, 'en': 0, 'es': 0, 'pt': 0})
+for c, a, t in re.findall(r'^\[(\d+)\]\nArtista=(.*)\nMusica=(.*)$', txt, re.M):
+    d = info[key(a)]; d['n'] += 1; d['hi'] += int(c) >= 50000
+    w = set(key(t).split()); d['en'] += len(w & EN); d['es'] += len(w & ES); d['pt'] += len(w & PT)
+def guess(k, d):
+    if k in manual: return manual[k]
+    if 'infantil' in k or 'crianca' in k or 'children' in k: return 'Infantil'
+    if 'gospel' in k or 'padre ' in k or k.startswith('pr ') or 'louvor' in k: return 'Gospel'
+    for sep in [' part ', ' feat ', ' ft ', ' com ', ' x ']:
+        if sep in f' {k} ':
+            first = f' {k} '.split(sep)[0].strip()
+            if first in manual: return manual[first]
+    m = re.split(r' (?:part|feat|ft) ', k)
+    if m[0] in manual: return manual[m[0]]
+    if d['en'] > max(d['es'], d['pt']) and d['en'] >= 1: return 'Internacional (vários)'
+    if d['es'] > d['pt'] and d['es'] >= 1: return 'Latinas'
+    return 'Outros'
+# duetos "Artista A - Artista B": o nome original tem " - "
+names = {}
+for a in re.findall(r'^Artista=(.*)$', txt, re.M): names.setdefault(key(a), a)
+res = {}
+for k, d in info.items():
+    g = manual.get(k)
+    if not g and ' - ' in names.get(k, ''):
+        for part in names[k].split(' - '):
+            if key(part) in manual: g = manual[key(part)]; break
+    res[k] = g or guess(k, d)
+cnt = collections.Counter(res.values())
+ORDER = [g for g in dict.fromkeys(ORDER + ['Internacional (vários)', 'Latinas', 'Outros'])]
+json.dump({'ordem': ORDER, 'artistas': dict(sorted(res.items()))}, open(out, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+songs = collections.Counter(); 
+for k, d in info.items(): songs[res[k]] += d['n']
+for g in ORDER: print(f'{g}: {cnt[g]} artistas, {songs[g]} músicas')

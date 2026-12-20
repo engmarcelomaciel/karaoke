@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Gera o PDF do catálogo do Karaokê a partir de catalogo/Dados_Ct_Karaoke.ini.
+"""Gera o PDF do catálogo do Karaokê a partir de catalogo/musicas.ini.
 Agrupado por artista (ordem alfabética), com o código de cada música. Uso:
-  python3 tools/catalogo_pdf.py catalogo/Dados_Ct_Karaoke.ini docs/Catalogo-Karaoke.pdf
+  python3 tools/catalogo_pdf.py catalogo/musicas.ini docs/Catalogo-Karaoke.pdf
 """
 import sys, re, unicodedata, datetime, collections
 from reportlab.lib.pagesizes import A4

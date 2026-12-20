@@ -195,8 +195,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <h3>Pastas das músicas <small style="font-weight:500;color:var(--muted);font-size:calc(var(--u)*1.35)">— pode ter várias; as subpastas também são lidas</small></h3>
       <div class="dirs" id="dirList"></div>
       <div class="row" style="grid-column:1/-1"><button class="btn sec sm" id="btnAddDir">+ Adicionar pasta</button></div>
-      <label style="grid-column:1/-1">Catálogo Dados_Ct — arquivo ou pasta (todos os Dados_Ct encontrados, inclusive nas pastas das músicas, são juntados)
-        <div class="pickRow"><input type="text" id="cfCat" spellcheck="false" placeholder="ex.: C:\Karaoke\Catalogo\Dados_Ct.Ini"><button class="btn sec sm" id="btnPickCat">Procurar…</button></div></label>
+      <label style="grid-column:1/-1">Catálogo próprio (.ini) — opcional: arquivo ou pasta (os catálogos encontrados, inclusive nas pastas das músicas, são juntados e têm prioridade)<div class="pickRow"><input type="text" id="cfCat" spellcheck="false" placeholder="ex.: C:\Karaoke\Catalogo\catalogo.ini"><button class="btn sec sm" id="btnPickCat">Procurar…</button></div></label>
       <label style="grid-column:1/-1">Chave da API do YouTube (opcional, para buscar no YouTube)<input type="text" id="cfYt" spellcheck="false" placeholder="AIza…"></label>
       <label>Intervalo entre músicas (segundos, 0 = sem intervalo)<input type="number" id="cfGap" min="0" max="300" step="5"></label>
       <label>Senha dos comandos no celular (vazio = sem senha)<input type="text" id="cfPin" maxlength="20" spellcheck="false" autocomplete="off" placeholder="ex.: 1234"></label>
@@ -222,7 +221,7 @@ body.playing #toast{top:calc(var(--u)*26)}
         <p style="margin:0;font-size:calc(var(--u)*1.25);color:var(--muted)">A cota do YouTube zera às 04h (mar–nov) ou 05h (nov–mar) de Brasília. Escolha um horário em que o computador costuma estar ligado, de preferência depois do uso — por exemplo 23:30.</p>
         <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="learnInfo" style="flex:1 1 100%;color:var(--muted)"></span>
           <button class="btn sec sm" id="btnLearnNow">Aprender agora</button><button class="btn sec sm" id="btnLearnTask">Agendar no Windows às 23:30 (mesmo com o programa fechado)</button></div>
-        <label class="chk"><input type="checkbox" id="cfExtra"> Usar o catálogo do programa (já vem com mais de 37 mil músicas e é atualizado sozinho) — os Dados_Ct que você escolher têm prioridade</label>
+        <label class="chk"><input type="checkbox" id="cfExtra"> Usar o catálogo do programa (já vem com mais de 37 mil músicas e é atualizado sozinho) — os catálogos que você escolher têm prioridade</label>
         <div style="display:grid;grid-template-columns:1fr auto;gap:calc(var(--u)*1);align-items:end">
           <label>Token do GitHub — só no computador do dono, para compartilhar com todos as versões do YouTube aprendidas aqui<input type="text" id="cfGh" spellcheck="false" autocomplete="off" placeholder="github_pat_… (deixe vazio nos outros computadores)" style="font:inherit;font-size:calc(var(--u)*1.5);color:var(--ink);padding:calc(var(--u)*.7) calc(var(--u)*1);border-radius:calc(var(--u)*.9);border:1px solid var(--line);background:rgba(0,0,0,.3);width:100%"></label>
           <button class="btn sec sm" id="btnShare">Compartilhar agora</button></div>
@@ -712,7 +711,7 @@ async function openSetup(keepDraft){
   document.querySelector('.remoteBox').style.display = c.remote?.active || c.android ? 'grid' : 'none'; $('#remoteInfo').textContent = c.remote?.msg || '';
   if (!keepDraft) { $('#cfLearnTime').value = c.learnTime || '23:30'; $('#cfGh').value = c.githubToken || ''; }
   if (!keepDraft) { $('#cfLearn').checked = c.learn?.enabled !== false; $('#cfExtra').checked = c.extraCatalog !== false; }
-  $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
+  $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum catálogo encontrado'}`
     + (c.catalogFiles || []).slice().reverse().map(f => f.extra ? `<br>· catálogo do programa — ${f.songs.toLocaleString('pt-BR')} músicas${f.added !== f.songs ? `, ${f.added.toLocaleString('pt-BR')} que não estão nos seus arquivos` : ''}` : `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
@@ -763,7 +762,7 @@ async function browseTo(p){
   if (!r.ok && p) { toast(r.msg, 'err'); if (r.parent !== undefined && r.parent !== p) return browseTo(r.parent); }
   BR.path = r.path; const it = [];
   if (r.path && BR.mode === 'dir') it.push({k:'use', name:`✔ Usar esta pasta${r.videos ? ` (${r.videos.toLocaleString('pt-BR')} vídeos aqui)` : ' (as subpastas também são lidas)'}`, path:r.path});
-  if (r.path && BR.mode === 'file') it.push({k:'use', name:'✔ Usar esta pasta: junta todos os Dados_Ct desta pasta e das subpastas', path:r.path});
+  if (r.path && BR.mode === 'file') it.push({k:'use', name:'✔ Usar esta pasta: junta todos os catálogos desta pasta e das subpastas', path:r.path});
   for (const f of r.files) it.push({k:'file', name:f.name, path:f.path});
   if (r.path) it.push({k:'up', name:'.. voltar', path:r.parent || ''});
   for (const d of r.dirs) it.push({k:'dir', name:d.name, path:d.path});
