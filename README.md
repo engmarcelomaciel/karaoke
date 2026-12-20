@@ -48,6 +48,17 @@ Não precisa instalar nada além do próprio programa.
 
 ### App Android
 
+**Instalar pelo celular:** aponte a câmera para o QR Code. Ele baixa sempre a versão mais nova.
+
+<img src="docs/qr-android.svg" alt="QR Code para baixar o app Android" width="220">
+
+Ou pelo link direto: **https://github.com/engmarcelomaciel/karaoke/releases/latest/download/Karaoke-Android.apk**
+
+1. Abra o arquivo baixado.
+2. Na primeira vez, o Android pede para **permitir instalar apps desta fonte** (do Chrome ou do app "Arquivos"). Permita e volte.
+3. Toque em **Instalar**. Se aparecer o aviso do Play Protect, toque em **Instalar mesmo assim**. O aviso aparece porque o app não vem da Play Store.
+
+
 O app roda o karaokê inteiro no celular: a tela, a fila, o catálogo e o YouTube. Os amigos reservam pelo QR Code no mesmo Wi-Fi, ou conectados no roteador do seu celular.
 
 - **Fora de casa:** toca pelo **YouTube**. As versões que já são conhecidas tocam sem chave e sem gastar cota.

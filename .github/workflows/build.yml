@@ -3,7 +3,7 @@ name: Build Karaoke (Windows, Linux, macOS, Android)
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'catalogo/**']
+    paths-ignore: ['README.md', 'catalogo/**', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -100,7 +100,10 @@ jobs:
           NDK=$(basename "$ANDROID_NDK_LATEST_HOME")
           gradle -p android assembleRelease -PappVersion=$V -PndkVer=$NDK --stacktrace
           mkdir -p dist && cp android/app/build/outputs/apk/release/app-release.apk dist/Karaoke-$V-Android.apk
+          cp dist/Karaoke-$V-Android.apk dist/Karaoke-Android.apk  # nome fixo: link e QR Code sempre apontam para a mais nova
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.desktop.outputs.version }}
-          files: dist/Karaoke-${{ needs.desktop.outputs.version }}-Android.apk
+          files: |
+            dist/Karaoke-${{ needs.desktop.outputs.version }}-Android.apk
+            dist/Karaoke-Android.apk
