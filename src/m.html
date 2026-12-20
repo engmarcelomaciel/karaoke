@@ -94,6 +94,9 @@ main{padding:14px 16px}
 .nowRow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .prevStar{margin-top:8px;font:inherit;font-size:14px;font-weight:700;color:var(--ink);padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
 .prevStar.on{color:#ffcf5a;border-color:rgba(255,207,90,.55)}
+.list .b.bl{color:var(--ok);border-color:rgba(61,255,168,.55)}
+.list .b.by2{color:#fff;background:#e62117;border-color:#e62117}
+.list .b.bn{color:var(--dim);border-color:var(--line)}
 .empty{text-align:center;color:var(--dim);padding:28px 10px;font-size:14px;line-height:1.5}
 .ytTag{display:inline-block;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;background:#ff2a2a;color:#fff;vertical-align:2px}
 .by{color:var(--pink);font-weight:600}
@@ -342,18 +345,33 @@ $('#pad').addEventListener('click', async e => { const b = e.target.closest('but
 /* busca no catálogo */
 let onlyAvail = true, sTimer = 0;
 function buildNorm(){ NORM = []; for (const s of CAT.values()) NORM.push([s, norm(`${s.title} ${s.artist} ${s.start}`), norm(s.title)]); NORM.sort((a, b) => a[0].code < b[0].code ? -1 : 1); }
+const localOk = code => ['video', 'other'].includes(KIND.get(code));
+function badge(code){
+  if (localOk(code)) return ['bl', '▶ Na pasta'];
+  if (viaYt(code)) return ['by2', 'YouTube'];
+  if (KIND.get(code) === 'rps') return ['bn', 'só .rps'];
+  return ['bn', 'sem vídeo'];
+}
 function doSearch(){
   if (!NORM) buildNorm();
   const raw = $('#q').value.trim(), q = norm(raw), terms = q.split(/\s+/).filter(Boolean), hits = [];
-  if (!terms.length && !onlyAvail) { $('#sList').innerHTML = ''; $('#sCount').textContent = 'Digite para buscar'; $('#sYt').classList.add('hidden'); return; }
-  for (const row of NORM) { const s = row[0]; if (onlyAvail && !['video', 'other'].includes(KIND.get(s.code))) continue;
-    if (terms.every(t => row[1].includes(t) || s.code.startsWith(t))) { hits.push(row); if (hits.length >= 400) break; } }
-  if (q) hits.sort((a, b) => (b[2].startsWith(q) - a[2].startsWith(q)) || (b[2].includes(q) - a[2].includes(q)));
-  const show = hits.slice(0, 80);
-  $('#sCount').textContent = hits.length >= 400 ? 'Muitos resultados — refine' : `${hits.length} resultado${hits.length === 1 ? '' : 's'}`;
-  $('#sList').innerHTML = show.map(([s]) => { const [c, t] = status(s.code), lbl = viaYt(s.code) ? 'YouTube' : c === 'st-ok' ? 'reservar' : c === 'st-rps' && KIND.get(s.code) === 'rps' ? '.rps' : c === 'st-err' ? 'sem vídeo' : 'reservar';
-    return `<li class="wst" data-c="${s.code}"><span class="c">${s.code}</span><div style="min-width:0"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div><span class="b ${c}">${lbl}</span>${starHTML(s.code)}</li>`; }).join('')
-    || `<li style="grid-template-columns:1fr" class="empty">Nada encontrado${onlyAvail ? ' entre as músicas da pasta' : ''}.</li>`;
+  if (!terms.length && !onlyAvail) {
+    $('#sList').innerHTML = `<li style="grid-template-columns:1fr" class="empty"><div>Digite o nome da música, o artista ou um trecho da letra para procurar nas ${CAT.size.toLocaleString('pt-BR')} músicas do catálogo.<br><br><b style="color:var(--ok)">▶ Na pasta</b> toca do arquivo · <b style="color:#ff6b6b">YouTube</b> toca pela internet</div></li>`;
+    $('#sCount').textContent = 'Catálogo inteiro'; $('#sYt').classList.add('hidden'); return; }
+  const LIM = onlyAvail ? 400 : 3000;
+  for (const row of NORM) { const s = row[0]; if (onlyAvail && !localOk(s.code)) continue;
+    if (terms.every(t => row[1].includes(t) || s.code.startsWith(t))) { hits.push(row); if (hits.length >= LIM) break; } }
+  const rank = r => (q && r[2].startsWith(q) ? 4 : 0) + (q && r[2].includes(q) ? 2 : 0) + (localOk(r[0].code) ? 1 : 0);
+  hits.sort((a, b) => rank(b) - rank(a));
+  const show = hits.slice(0, 120);
+  let nLocal = 0, nYt = 0; for (const [s0] of hits) { if (localOk(s0.code)) nLocal++; else if (viaYt(s0.code)) nYt++; }
+  const many = hits.length >= LIM;
+  $('#sCount').innerHTML = onlyAvail ? (many ? 'Muitos resultados — refine' : `${hits.length} na pasta`)
+    : `${many ? 'Mais de ' : ''}${hits.length.toLocaleString('pt-BR')} · <span style="color:var(--ok)">${nLocal.toLocaleString('pt-BR')} na pasta</span> · <span style="color:#ff6b6b">${nYt.toLocaleString('pt-BR')} YouTube</span>`;
+  $('#sList').innerHTML = show.map(([s]) => { const [bc, lbl] = badge(s.code);
+    return `<li class="wst" data-c="${s.code}"><span class="c">${s.code}</span><div style="min-width:0"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div><span class="b ${bc}">${lbl}</span>${starHTML(s.code)}</li>`; }).join('')
+    + (hits.length > show.length ? `<li style="grid-template-columns:1fr" class="empty">Mostrando ${show.length} de ${many ? 'mais de ' : ''}${hits.length.toLocaleString('pt-BR')} — digite mais para refinar.</li>` : '')
+    || `<li style="grid-template-columns:1fr" class="empty">Nada encontrado${onlyAvail ? ' entre as músicas da pasta. Toque em “Só com vídeo” para procurar no catálogo inteiro' : ''}.</li>`;
   $('#sYt').classList.toggle('hidden', !raw || hits.length > 5);
   $('#toYt').textContent = `Procurar “${raw}” no YouTube ▸`;
 }
@@ -460,7 +478,7 @@ function renderFav(){
   $('#fList').innerHTML = FAVS.map((f, i) => { const yt = !f.code;
     const [c] = f.code ? status(f.code) : ['st-ok'];
     return `<li class="wst" data-fi="${i}"><span class="c">${f.code || '▶'}</span><div style="min-width:0"><div class="t">${yt ? '<span class="ytTag">YouTube</span> ' : ''}${esc(f.title || f.code)}</div><div class="a">${esc(f.artist || '')}</div></div>
-      <span class="b ${c}">${f.code && viaYt(f.code) ? 'YouTube' : c === 'st-err' ? 'sem vídeo' : 'reservar'}</span>${starHTML(f.code, f.yt)}</li>`; }).join('');
+      ${f.code ? (([bc, lb]) => `<span class="b ${bc}">${lb}</span>`)(badge(f.code)) : '<span class="b by2">YouTube</span>'}${starHTML(f.code, f.yt)}</li>`; }).join('');
 }
 function refreshStars(){
   if (view === 'search') doSearch();
