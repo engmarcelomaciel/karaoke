@@ -57,6 +57,7 @@ body.playing #toast{top:calc(var(--u)*26)}
 .ring.hurry b{color:var(--pink);animation:beat 1s infinite}
 @keyframes beat{50%{transform:scale(1.08)}}
 .inter .hint{font-size:calc(var(--u)*1.9);color:var(--muted);margin-top:calc(var(--u)*.8)}
+.verTag{position:fixed;right:calc(var(--u)*1.6);bottom:calc(var(--u)*1);font-size:calc(var(--u)*1.15);color:var(--dim);z-index:1;letter-spacing:.04em}
 .nxMore{flex:none;display:flex;align-items:center;padding:0 calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:rgba(10,8,30,.7);border:1px solid var(--line);font-size:calc(var(--u)*1.6);font-weight:800}
 .dirs{grid-column:1/-1;display:flex;flex-direction:column;gap:calc(var(--u)*.7)}
 .dirRow{display:grid;grid-template-columns:1fr auto auto;gap:calc(var(--u)*1.2);align-items:center;padding:calc(var(--u)*.8) calc(var(--u)*1.2);border-radius:calc(var(--u)*.9);background:rgba(0,0,0,.28);border:1px solid var(--line);font-size:calc(var(--u)*1.6)}
@@ -118,6 +119,7 @@ body.playing #toast{top:calc(var(--u)*26)}
     </aside>
   </main>
   <footer class="hints" id="hints"></footer>
+  <div class="verTag" id="verTag"></div>
 </div>
 
 <div id="player" class="screen hidden">
@@ -236,7 +238,7 @@ let LOADED_VER = null;
 function onState(m){
   if (LOADED_VER && m.version && m.version !== LOADED_VER) { location.reload(); return; }
   LOADED_VER = LOADED_VER || m.version;
-  const first = !ST; ST = m;
+  const first = !ST; ST = m; $('#verTag').textContent = 'versão ' + m.version;
   if (m.catV !== catV) { catV = m.catV; loadCatalog(); }
   if (m.filesV !== filesV) { filesV = m.filesV; loadFiles(); }
   if (first || $('#brandTitle').textContent !== m.title) { $('#brandTitle').textContent = m.title; document.title = m.title; }
