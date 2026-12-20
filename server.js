@@ -35,6 +35,7 @@ const log = (...a) => {
   console.log(new Date().toLocaleTimeString('pt-BR'), ...a);
   try { const st = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0; if (st > 512 * 1024) fs.renameSync(LOG_FILE, LOG_FILE + '.old'); fs.appendFileSync(LOG_FILE, line + '\r\n'); } catch {}
 };
+log(`Iniciando a versão ${VERSION}${RESTARTED ? ' (reinício automático após atualizar)' : ''}${LEARN_MODE ? ' (aprender)' : ''} — ${process.execPath}`);
 
 /* ---------------- catálogo (Dados_Ct.Ini, Windows-1252) ---------------- */
 const CP1252 = { 0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
@@ -852,7 +853,7 @@ function download(url, dest, redirects = 6) {
 }
 let checking = false;
 async function checkUpdate(manual) {
-  if (checking) return; if (!manual && !CFG.autoUpdate) return;
+  if (checking || UPD.state === 'restart' || UPD.state === 'restarting') return; if (!manual && !CFG.autoUpdate) return;
   if (!process.pkg || process.platform !== 'win32') { UPD = { ...UPD, state: 'off', msg: 'A atualização automática funciona só no Karaoke.exe do Windows.' }; return; }
   if (!/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) { UPD = { ...UPD, state: 'off', msg: 'Repositório de atualização não configurado.' }; return; }
   checking = true;
@@ -881,25 +882,43 @@ function tryApplyUpdate(force) {
   catch (e) { try { if (!fs.existsSync(exe) && fs.existsSync(old)) fs.renameSync(old, exe); } catch {} UPD = { ...UPD, state: 'error', msg: 'Não consegui instalar a atualização: ' + e.message }; log(UPD.msg); return; }
   log(`Instalando a versão ${UPD.readyVer} e reiniciando…`);
   toastAll(`Atualizando para a versão ${UPD.readyVer}…`, 'ok');
-  setTimeout(() => relaunch(exe), 800);
+  UPD = { ...UPD, state: 'restarting' }; // evita instalar de novo enquanto reinicia
+  setTimeout(() => relaunch(exe).catch(e => log('Erro ao reiniciar:', e)), 800);
 }
-function relaunch(exe) {
-  let done = false;
-  const finish = why => { if (done) return; done = true; log('Novo processo iniciado (' + why + '). Encerrando este.');
-    server.close(); for (const c of clients) try { c.res.end(); } catch {}
-    setTimeout(() => process.exit(0), 400); };
-  const direct = () => {
-    try { const ch = spawn(exe, ['--restarted'], { detached: true, stdio: 'ignore', cwd: BASE, windowsHide: false }); ch.unref(); ch.on('error', e => log('Falha ao iniciar direto:', e)); finish('direto'); }
-    catch (e) { log('Falha ao reiniciar:', e); UPD = { ...UPD, state: 'error', msg: 'Atualizado, mas não consegui reiniciar sozinho. Feche e abra o Karaoke.exe.' }; }
-  };
-  try {
-    const q = v => "'" + String(v).replace(/'/g, "''") + "'";
-    const ps = `Start-Process -FilePath ${q(exe)} -ArgumentList '--restarted' -WorkingDirectory ${q(BASE)}`;
-    const ch = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', ps], { detached: true, stdio: 'ignore', windowsHide: true });
-    ch.on('error', e => { log('PowerShell indisponível:', e.message); direct(); });
-    ch.on('exit', code => { if (code === 0) finish('powershell'); else { log('PowerShell saiu com código', code); direct(); } });
-    setTimeout(() => { if (!done) { log('PowerShell demorou; iniciando direto.'); direct(); } }, 8000);
-  } catch (e) { log('Erro no PowerShell:', e); direct(); }
+/* Reinício depois de atualizar: o programa antigo para de atender, abre o novo e SÓ fecha quando o novo responder.
+   1º pelo Agendador de Tarefas do Windows (o novo nasce independente deste), depois Start-Process, depois direto.
+   Se nada funcionar, este volta a atender e avisa para fechar e abrir. */
+const RESTART_TASK = 'Karaoke - reiniciar';
+function newIsUp() {
+  return new Promise(res => {
+    const rq = http.get({ host: '127.0.0.1', port: CFG.port, path: '/api/config', timeout: 1500 }, r => {
+      let b = ''; r.setEncoding('utf8'); r.on('data', d => b += d); r.on('end', () => { try { res(JSON.parse(b).version !== VERSION); } catch { res(false); } }); });
+    rq.on('error', () => res(false)); rq.on('timeout', () => { rq.destroy(); res(false); });
+  });
+}
+async function waitNew(ms) { const end = Date.now() + ms; while (Date.now() < end) { if (await newIsUp()) return true; await new Promise(r => setTimeout(r, 1000)); } return false; }
+async function relaunch(exe) {
+  const q = v => "'" + String(v).replace(/'/g, "''") + "'";
+  await new Promise(r => { server.close(() => r()); for (const c of clients) try { c.res.end(); } catch {} setTimeout(r, 2500); });
+  log('Servidor antigo parou de atender; abrindo a versão nova…');
+  const ways = [
+    ['agendador de tarefas', () => psRun(`$a = New-ScheduledTaskAction -Execute ${q(exe)} -Argument '--restarted' -WorkingDirectory ${q(BASE)};`
+      + ` $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew;`
+      + ` Register-ScheduledTask -TaskName '${RESTART_TASK}' -Action $a -Settings $s -Force | Out-Null; Start-ScheduledTask -TaskName '${RESTART_TASK}'`)],
+    ['Start-Process', () => psRun(`Start-Process -FilePath ${q(exe)} -ArgumentList '--restarted' -WorkingDirectory ${q(BASE)}`)],
+    ['direto', async () => { try { const ch = spawn(exe, ['--restarted'], { detached: true, stdio: 'ignore', cwd: BASE }); ch.unref(); return { ok: true }; } catch (e) { return { ok: false, out: e.message }; } }],
+  ];
+  for (const [name, run] of ways) {
+    const r = await run();
+    log(`Reinício (${name}): ${r.ok ? 'comando aceito' : 'falhou — ' + String(r.out || '').slice(0, 300)}`);
+    if (!r.ok) continue;
+    if (await waitNew(25000)) { log(`A versão nova respondeu (${name}). Encerrando a antiga.`); setTimeout(() => process.exit(0), 300); return; }
+    log(`A versão nova não respondeu em 25 s (${name}).`);
+  }
+  log('Não consegui abrir a versão nova sozinho. Voltando a atender com esta; a nova abre na próxima vez que o programa for aberto.');
+  UPD = { ...UPD, state: 'restart', msg: `Versão ${UPD.readyVer} instalada — feche e abra o karaokê para usar` };
+  server.listen(CFG.port, '0.0.0.0');
+  setTimeout(() => toastAll(UPD.msg, 'err'), 4000);
 }
 function cleanupOld(n = 0) { if (!process.pkg) return; try { fs.rmSync(OLD_EXE(), { force: true }); fs.rmSync(NEW_EXE() + '.part', { force: true }); } catch { if (n < 10) setTimeout(() => cleanupOld(n + 1), 3000); } }
 
@@ -958,7 +977,10 @@ async function runLearnCli() {
   await syncExtraCatalog(); await scanVideos(); loadCatalog(true);
   await learn(false); setTimeout(() => process.exit(0), 500);
 }
+let started = false;
 server.on('listening', async () => {
+  if (started) { log('Servidor voltou a atender.'); return; } started = true;
+  if (RESTARTED) psRun(`Unregister-ScheduledTask -TaskName '${RESTART_TASK}' -Confirm:$false -ErrorAction SilentlyContinue`);
   console.log('\n  ==============================================');
   console.log(`   ${CFG.title} ${VERSION} — servidor ligado`);
   console.log(`   TV:       http://localhost:${CFG.port}/`);
