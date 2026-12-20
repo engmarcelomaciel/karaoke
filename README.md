@@ -1,6 +1,6 @@
 # 🎤 Karaokê
 
-Karaokê para Windows com visual moderno. Funciona no computador ligado à TV:
+Karaokê com visual moderno para **Windows, Mac, Linux e Android**. Funciona no computador ligado à TV ou no celular:
 
 - **toca os vídeos de karaokê da sua pasta** pelo código da música (00001 a 99999);
 - **tem fila de reservas**, e as pessoas escolhem as músicas **pelo celular** lendo um QR Code na tela;
@@ -31,16 +31,37 @@ Não precisa instalar nada além do próprio programa.
 
 ## 1. Baixar
 
-👉 **[Baixar a versão mais nova](https://github.com/engmarcelomaciel/karaoke/releases/latest)**
+👉 **[Página de downloads (versão mais nova)](https://github.com/engmarcelomaciel/karaoke/releases/latest)**. Escolha o arquivo do seu aparelho:
 
-Na página, clique no arquivo **`Karaoke-x.y.z.exe`**, onde x.y.z é o número da versão.
+| Aparelho | Arquivo | Como abrir |
+|---|---|---|
+| **Windows** 10/11 | `Karaoke-x.y.z.exe` | Dois cliques. Atualiza sozinho. |
+| **Android** (celular ou TV box) | `Karaoke-x.y.z-Android.apk` | Abra o arquivo baixado e permita "instalar apps desta fonte". O app avisa quando tem versão nova. |
+| **Mac** | `Karaoke-x.y.z-macOS.zip` | Descompacte e abra **Karaoke**. Na 1ª vez: botão direito > Abrir (veja o LEIA-ME dentro do zip). |
+| **Linux** (64 bits) | `Karaoke-x.y.z-Linux.tar.gz` | Descompacte e rode `./Karaoke`. |
 
-**Requisitos**
+**Requisitos (computador)**
 
-- Windows 10 ou 11 (64 bits).
-- **Google Chrome** ou **Microsoft Edge** instalado. O Edge já vem no Windows.
+- **Google Chrome**, **Microsoft Edge** ou **Chromium** instalado. O Edge já vem no Windows.
 - Para usar pelo celular, o celular precisa estar **na mesma rede Wi-Fi** que o computador.
 - Para usar o YouTube, precisa de internet.
+
+### App Android
+
+O app roda o karaokê inteiro no celular: a tela, a fila, o catálogo e o YouTube. Os amigos reservam pelo QR Code no mesmo Wi-Fi, ou conectados no roteador do seu celular.
+
+- **Fora de casa:** toca pelo **YouTube**. As versões que já são conhecidas tocam sem chave e sem gastar cota.
+- **Em casa:** se o karaokê estiver aberto no computador da mesma rede, o app **encontra o computador sozinho e toca os MP4 da pasta dele pela rede**, com mudança de tom. Para escolher o computador na mão, use Configurações → *Computador da casa*.
+- **Para usar numa TV:** espelhe a tela do celular na TV (Smart View, Transmitir) e mande o som por Bluetooth para a caixa.
+  - Se a letra e o som ficarem desencontrados, ajuste em Configurações → **Atraso do som**.
+  - Esse ajuste vale para os vídeos da pasta. Nas versões do YouTube não dá para mudar.
+- **Botão Voltar** = Esc. Duas vezes seguidas = sair.
+
+### iPhone / iPad
+
+A Apple não deixa instalar apps de fora da App Store sem uma conta paga de desenvolvedor. Por isso não há versão para iPhone.
+
+Mesmo assim, o iPhone funciona como **controle**: é só ler o QR Code. Ele também funciona como **tela**: com o karaokê aberto num computador ou celular Android da mesma rede, abra no Safari o endereço que aparece no QR Code, trocando o final `/m` por `/`.
 
 ---
 

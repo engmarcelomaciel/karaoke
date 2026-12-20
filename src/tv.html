@@ -355,8 +355,8 @@ function onState(m){
   const qs = '/api/qr.svg?u=' + encodeURIComponent(m.phoneUrl);
   if ($('#qrImg').dataset.u !== qs) { $('#qrImg').src = $('#qrImg2').src = qs; $('#qrImg').dataset.u = qs; $('#qrUrl').textContent = m.phoneUrl; }
   const c = m.counts; const chip = $('#folderChip');
-  chip.textContent = !c.video ? 'Nenhum vídeo — aperte F2 para escolher as pastas' : !m.catalogOk ? `${c.video.toLocaleString('pt-BR')} músicas · sem catálogo (aperte F2)` : `${c.video.toLocaleString('pt-BR')} músicas`;
-  chip.classList.toggle('warn', !c.video || !m.catalogOk);
+  if (m.android) { chip.textContent = c.video ? `YouTube + ${c.video.toLocaleString('pt-BR')} vídeos do computador` : 'Tocando pelo YouTube (computador da casa não conectado)'; chip.classList.remove('warn'); } else chip.textContent = !c.video ? 'Nenhum vídeo — aperte F2 para escolher as pastas' : !m.catalogOk ? `${c.video.toLocaleString('pt-BR')} músicas · sem catálogo (aperte F2)` : `${c.video.toLocaleString('pt-BR')} músicas`;
+  if (!m.android) chip.classList.toggle('warn', !c.video || !m.catalogOk);
   renderQueue(); syncPlayer(); applyVolume(); applyTom();
   if (overlay === 'stats') openStats();
 }
@@ -925,6 +925,7 @@ function renderHints(){
   $('#hints').innerHTML = h.filter(([keys]) => keys.every(([k]) => k)).map(([keys, l, la]) =>
     `<span class="hint"${la ? ` data-act="${la}"` : ''}>${keys.map(([k, a]) => `<kbd data-act="${a}">${keyLabel(k)}</kbd>`).join('')} ${l}</span>`).join('');
 }
+$('#digits').addEventListener('click', () => { unlock(); openKeypad(); });
 $('#hints').addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) { unlock(); doAction(el.dataset.act); } });
 let ctlT = 0;
 function showCtl(){ const b = $('#ctlBar'), pl = $('#player'); b.classList.add('show'); $('#nowCard').classList.add('out'); $('#nextBar').classList.add('hid'); pl.classList.add('mouse'); pl.classList.remove('nomouse');
