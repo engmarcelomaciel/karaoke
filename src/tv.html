@@ -41,6 +41,22 @@
 .nx:first-of-type{border-color:rgba(255,61,139,.55)}
 .nx .who{color:var(--pink);font-weight:800}
 body.playing #toast{top:calc(var(--u)*26)}
+.inter{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;background:radial-gradient(90% 90% at 50% 45%,rgba(138,92,255,.35),rgba(7,7,26,.96) 70%)}
+.inter{padding-top:calc(var(--u)*8)}
+.inter .box{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*1.2);max-width:80%}
+.inter .l{font-size:calc(var(--u)*1.8);letter-spacing:.24em;text-transform:uppercase;color:var(--pink);font-weight:800}
+.inter .who{font-size:calc(var(--u)*8);font-weight:850;line-height:1;background:linear-gradient(90deg,#fff,var(--cyan) 45%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;padding:0 .1em}
+.inter .song{font-size:calc(var(--u)*3.6);font-weight:750;line-height:1.15}
+.inter .art{font-size:calc(var(--u)*2.2);color:var(--cyan);font-weight:600}
+.ring{position:relative;width:calc(var(--u)*17);height:calc(var(--u)*17);margin-top:calc(var(--u)*1.5)}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:7}
+.ring .bgc{stroke:rgba(255,255,255,.1)}
+.ring .fg{stroke:url(#ringG);stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--u)*6.5);font-weight:800;font-variant-numeric:tabular-nums}
+.ring.hurry b{color:var(--pink);animation:beat 1s infinite}
+@keyframes beat{50%{transform:scale(1.08)}}
+.inter .hint{font-size:calc(var(--u)*1.9);color:var(--muted);margin-top:calc(var(--u)*.8)}
 .nxMore{flex:none;display:flex;align-items:center;padding:0 calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:rgba(10,8,30,.7);border:1px solid var(--line);font-size:calc(var(--u)*1.6);font-weight:800}
 .dirs{grid-column:1/-1;display:flex;flex-direction:column;gap:calc(var(--u)*.7)}
 .dirRow{display:grid;grid-template-columns:1fr auto auto;gap:calc(var(--u)*1.2);align-items:center;padding:calc(var(--u)*.8) calc(var(--u)*1.2);border-radius:calc(var(--u)*.9);background:rgba(0,0,0,.28);border:1px solid var(--line);font-size:calc(var(--u)*1.6)}
@@ -112,6 +128,11 @@ body.playing #toast{top:calc(var(--u)*26)}
   <div class="nextBar" id="nextBar"><div class="tomBadge hidden" id="tomBadge"></div><div class="nxLbl hidden" id="nxLbl">Próximas</div><div id="nxItems" style="display:contents"></div><div class="nxMore hidden" id="nxMore"></div></div>
   <div class="nowCard glass out" id="nowCard"></div>
   <div class="prep" id="prep"></div>
+  <div class="inter hidden" id="inter"><div class="box">
+    <div class="l">Próxima música</div><div class="who" id="iWho"></div><div class="song" id="iSong"></div><div class="art" id="iArt"></div>
+    <div class="ring" id="iRing"><svg viewBox="0 0 120 120"><defs><linearGradient id="ringG" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3de0ff"/><stop offset="1" stop-color="#ff3d8b"/></linearGradient></defs>
+      <circle class="bgc" cx="60" cy="60" r="52"/><circle class="fg" id="iArc" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg><b id="iSec">30</b></div>
+    <div class="hint" id="iHint"></div></div></div>
   <div class="qrMini glass out" id="qrMini"><img id="qrImg2" alt=""><span>Reserve pelo celular</span></div>
   <div class="miniEntry glass hidden" id="miniEntry"><div class="lbl">Reservar</div><div class="digits" id="miniDigits"></div><div class="mi" id="miniInfo"></div></div>
   <div class="pauseIcon hidden" id="pauseIcon"><div>PAUSA</div></div>
@@ -145,6 +166,7 @@ body.playing #toast{top:calc(var(--u)*26)}
       <label style="grid-column:1/-1">Catálogo Dados_Ct.Ini (vazio = procura dentro das pastas das músicas)
         <div class="pickRow"><input type="text" id="cfCat" spellcheck="false" placeholder="ex.: C:\KARAOKÊ RPS\Catálogo\Dados_Ct.Ini"><button class="btn sec sm" id="btnPickCat">Procurar…</button></div></label>
       <label style="grid-column:1/-1">Chave da API do YouTube (opcional, para buscar no YouTube)<input type="text" id="cfYt" spellcheck="false" placeholder="AIza…"></label>
+      <label>Intervalo entre músicas (segundos, 0 = sem intervalo)<input type="number" id="cfGap" min="0" max="300" step="5"></label>
       <label>Senha dos comandos no celular (vazio = sem senha)<input type="text" id="cfPin" maxlength="20" spellcheck="false" autocomplete="off" placeholder="ex.: 1234"></label>
       <label class="chk"><input type="checkbox" id="cfResetTom"> Voltar o tom ao normal a cada música</label>
       <div class="row" style="justify-content:flex-end"><button class="btn sec" id="btnRescan">Atualizar pastas</button><button class="btn" id="btnSave">Salvar</button></div>
@@ -154,6 +176,9 @@ body.playing #toast{top:calc(var(--u)*26)}
       <h3>Teclas desta TV</h3>
       <div id="keyList" style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:0 calc(var(--u)*3)"></div>
       <div class="row" style="grid-column:1/-1"><button class="btn sec" id="btnResetKeys">Restaurar teclas padrão</button></div>
+      <h3>Sair</h3>
+      <div class="row" style="grid-column:1/-1"><button class="btn sec" id="btnFull">Sair / entrar da tela cheia</button><button class="btn" id="btnQuit" style="background:linear-gradient(90deg,#ff5a6e,#c2185b)">Fechar o karaokê</button></div>
+      <p style="grid-column:1/-1;font-size:calc(var(--u)*1.35)">“Fechar o karaokê” fecha esta tela e o servidor (a janela preta). Atalho: <kbd>Alt</kbd>+<kbd>F4</kbd> fecha só a tela.</p>
     </div>
   </div>
 </div>
@@ -318,8 +343,35 @@ function stopAll(){
   try { yt?.stopVideo(); } catch {} clearInterval(ytTimer); $('#ytWrap').classList.add('hidden'); video.classList.remove('hidden');
   $('#progBar').style.width = 0; $('#prep').classList.remove('show');
 }
+let waitEnd = 0, waitTotal = 0, waitTick = 0, lastBeep = -1;
+function showInter(){
+  const nx = ST.queue[0]; if (!nx) return;
+  $('#inter').classList.remove('hidden');
+  $('#iWho').textContent = nx.by || (nx.type === 'yt' ? 'YouTube' : nx.code);
+  $('#iSong').innerHTML = nx.by ? itTitle(nx) : esc(nx.title || '');
+  $('#iArt').textContent = nx.artist || '';
+  $('#iHint').innerHTML = `Já está pronto? Aperte <kbd>${keyLabel(KEYS.pause)}</kbd> para começar agora`;
+  clearInterval(waitTick); waitTick = setInterval(tickInter, 200); tickInter();
+}
+function tickInter(){
+  const left = Math.max(0, waitEnd - Date.now()), sec = Math.ceil(left / 1000);
+  $('#iSec').textContent = sec;
+  $('#iArc').style.strokeDashoffset = 326.7 * (1 - (waitTotal ? left / waitTotal : 0));
+  $('#iRing').classList.toggle('hurry', sec <= 5);
+  if (sec <= 5 && sec > 0 && sec !== lastBeep) { lastBeep = sec; sfx('key'); }
+  if (!left) clearInterval(waitTick);
+}
+function hideInter(){ clearInterval(waitTick); $('#inter').classList.add('hidden'); lastBeep = -1; }
 function syncPlayer(){
   const cur = ST.current;
+  if (!cur && ST.waiting && ST.queue.length) {
+    if (current) { current = null; stopAll(); }
+    const end = Date.now() + ST.waiting.remainMs;
+    if (Math.abs(end - waitEnd) > 700 || $('#inter').classList.contains('hidden')) { if ($('#inter').classList.contains('hidden')) sfx('ok'); waitEnd = end; }
+    waitTotal = ST.waiting.totalMs || ST.waiting.remainMs;
+    show('player'); $('#nowCard').classList.add('out'); $('#qrMini').classList.add('out'); $('#prep').classList.remove('show'); $('#pauseIcon').classList.add('hidden'); showInter(); renderQueue(); renderCode(); return;
+  }
+  hideInter();
   if (!cur) { if (current) { current = null; stopAll(); } show('home'); renderCode(); return; }
   if (!current || current.id !== cur.id) {
     stopAll(); current = cur; show('player'); showNowCard(cur); renderNextBar(ST.queue);
@@ -349,7 +401,7 @@ function renderQueue(){
   $('#qList').innerHTML = Q.slice(0, 7).map((q, i) => `<li><span class="qn">${i + 1}</span><div style="min-width:0">
       <div class="qt">${itTitle(q)}</div><div class="qa">${esc(q.artist || '')}${q.by ? ` · <span class="by">${esc(q.by)}</span>` : ''}</div></div></li>`).join('')
     + (Q.length > 7 ? `<li style="grid-template-columns:1fr;justify-items:center;color:var(--muted)">+ ${Q.length - 7} na fila</li>` : '');
-  renderNextBar(Q);
+  renderNextBar(ST && ST.waiting ? Q.slice(1) : Q);
 }
 
 function renderNextBar(Q){
@@ -365,7 +417,7 @@ function renderNextBar(Q){
   while (shown > 1 && !fits()) { items[--shown].remove(); more.textContent = `+${Q.length - shown}`; more.classList.remove('hidden'); }
   if (Q.length > shown) { more.textContent = `+${Q.length - shown}`; more.classList.remove('hidden'); while (shown > 1 && !fits()) { items[--shown].remove(); more.textContent = `+${Q.length - shown}`; } }
 }
-addEventListener('resize', () => ST && renderNextBar(ST.queue));
+addEventListener('resize', () => ST && renderNextBar(ST.waiting ? ST.queue.slice(1) : ST.queue));
 function updatePrep(t, d){
   const el = $('#prep'), nx = ST?.queue?.[0], left = d - t;
   const on = !!(nx && d > 40 && left > 0 && left <= 25);
@@ -377,7 +429,7 @@ function updatePrep(t, d){
 
 /* ---------- código digitado ---------- */
 let codeBuf = '', miniTimer = 0;
-const isPlaying = () => !!(ST && ST.current);
+const isPlaying = () => !!(ST && (ST.current || ST.waiting));
 function digitsHTML(buf){ let h = ''; for (let i = 0; i < 5; i++) h += `<b class="${i < buf.length ? 'on' : i === buf.length ? 'cur' : ''}">${buf[i] ?? ''}</b>`; return h; }
 function statusOf(code){
   const k = KIND.get(code);
@@ -481,14 +533,14 @@ function renderUpd(c){
 }
 async function openSetup(keepDraft){
   const c = await api('/api/config');
-  if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; }
+  if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; }
   dirStat = c.dirs || []; renderDirs(); renderUpd(c);
   $('#cfInfo').textContent = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: ${c.catalogSize.toLocaleString('pt-BR')} músicas${c.catalogFound ? ' (' + c.catalogFound + ')' : ' — Dados_Ct.Ini não encontrado'}`;
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
@@ -544,6 +596,9 @@ function browseKey(e, k){
   else if (k.length === 1 && /[A-Z0-9]/.test(k)) { const i = BR.items.findIndex((x, j) => j > BR.sel && x.k === 'dir' && x.name.toUpperCase().startsWith(k)); const j = i >= 0 ? i : BR.items.findIndex(x => x.k === 'dir' && x.name.toUpperCase().startsWith(k)); if (j >= 0) { BR.sel = j; renderBrowse(); } }
 }
 $('#btnRescan').onclick = async () => { toast('Lendo as pastas…'); const r = await api('/api/rescan', {}); toast(`${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, 'ok'); openSetup(true); };
+$('#btnFull').onclick = () => toggleFullscreen();
+$('#btnQuit').onclick = async () => { if (!confirm('Fechar o karaokê? A tela e o servidor serão desligados.')) return;
+  toast('Fechando…'); try { await api('/api/quit', {}); } catch {} setTimeout(() => { try { window.close(); } catch {} document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#a9a6d6;font:24px system-ui">Karaokê fechado. Pode fechar esta janela (Alt+F4).</div>'; }, 1500); };
 $('#btnResetKeys').onclick = () => { KEYS = {...DEFKEYS}; saveKeys(); renderKeys(); toast('Teclas padrão restauradas', 'ok'); };
 
 function openStats(){
@@ -592,10 +647,10 @@ document.addEventListener('keydown', async e => {
   if (!act) return;
   e.preventDefault();
   switch (act) {
-    case 'confirm': if (codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } else if (!isPlaying() && ST?.queue.length) cmd('play'); break;
+    case 'confirm': if (codeBuf) { const c = codeBuf; codeBuf = ''; renderCode(); reserveCode(c); } else if (ST?.waiting) cmd('go'); else if (!isPlaying() && ST?.queue.length) cmd('play'); break;
     case 'clear': codeBuf = ''; renderCode(); break;
     case 'cancel': if (isPlaying()) cmd('skip'); else if (ST?.queue.length) { cmd('removeLast'); toast('Última reserva removida da fila'); } break;
-    case 'pause': if (isPlaying()) cmd('pause'); break;
+    case 'pause': if (ST?.waiting) cmd('go'); else if (isPlaying()) cmd('pause'); break;
     case 'volUp': cmd('volUp'); break;
     case 'volDown': cmd('volDown'); break;
     case 'tomUp': cmd('tomUp'); break;

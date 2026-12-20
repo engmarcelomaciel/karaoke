@@ -17,7 +17,7 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 /* ---------------- configuração ---------------- */
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '',
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30,
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -170,11 +170,14 @@ function qrSvg(text) {
 }
 
 /* ---------------- estado da fila ---------------- */
-const S = { queue: [], current: null, paused: false, stopped: false, volume: CFG.volume, tom: 0, startedAt: 0 };
+const S = { queue: [], current: null, paused: false, stopped: false, volume: CFG.volume, tom: 0, startedAt: 0, waitUntil: 0 };
+let waitTimer = null;
 const uid = () => crypto.randomBytes(5).toString('hex');
 function songInfo(code) { const s = CAT.get(code); return s ? { title: s.title, artist: s.artist } : { title: '', artist: '' }; }
 function publicState() {
-  return { type: 'state', queue: S.queue, current: S.current, paused: S.paused, stopped: S.stopped, volume: S.volume, tom: S.tom,
+  if (S.waitUntil && !S.queue.length) cancelWait();
+  return { type: 'state', queue: S.queue, current: S.current, paused: S.paused, stopped: S.stopped,
+    waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
     title: CFG.title, version: VERSION, locked: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
 const clients = new Set();
@@ -184,6 +187,7 @@ let bTimer = null;
 function broadcastState() { if (bTimer) return; bTimer = setTimeout(() => { bTimer = null; broadcast(publicState()); }, 15); }
 function toastAll(msg, kind = '') { broadcast({ type: 'toast', msg, kind }); }
 function startNext() {
+  cancelWait();
   S.current = S.queue.shift() || null; S.paused = false;
   if (S.current) {
     S.current.startedAt = Date.now(); STATS.total++; STATS.partial++; saveStats();
@@ -191,8 +195,18 @@ function startNext() {
   } else maybeStartIdle();
   broadcastState();
 }
+function cancelWait() { if (waitTimer) clearTimeout(waitTimer); waitTimer = null; S.waitUntil = 0; }
+/* fim de uma música: mostra a próxima com contagem regressiva (intervalo configurável) */
+function nextAfterSong() {
+  const gap = Math.max(0, Math.min(300, +CFG.gapSeconds || 0));
+  if (!gap || !S.queue.length || S.stopped) { startNext(); return; }
+  cancelWait(); S.current = null; S.paused = false; S.waitUntil = Date.now() + gap * 1000;
+  waitTimer = setTimeout(() => { cancelWait(); startNext(); }, gap * 1000);
+  broadcastState();
+}
+function startNow() { if (S.waitUntil) { cancelWait(); startNext(); return true; } return false; }
 function maybeStartIdle() { if (!S.current && !S.queue.length) setTimeout(tryApplyUpdate, 3000); }
-function maybeStart() { if (!S.current && !S.stopped && S.queue.length) startNext(); }
+function maybeStart() { if (!S.current && !S.waitUntil && !S.stopped && S.queue.length) startNext(); }
 const posOf = it => S.current && S.current.id === it.id ? 0 : S.queue.indexOf(it) + 1;
 function label(it) { return it.type === 'yt' ? `YouTube · ${it.title}` : `${it.code} · ${it.title || 'sem nome'}`; }
 
@@ -243,10 +257,11 @@ async function ytSearch(q) {
 }
 function command(cmd, arg) {
   switch (cmd) {
-    case 'pause': if (S.current) { S.paused = !S.paused; } break;
-    case 'skip': if (S.current) { toastAll(`Pulada: ${label(S.current)}`); startNext(); return; } break;
-    case 'stop': S.stopped = true; S.current = null; S.paused = false; break;
-    case 'play': S.stopped = false; maybeStart(); break;
+    case 'pause': if (startNow()) return true; if (S.current) { S.paused = !S.paused; } break;
+    case 'go': if (startNow()) return true; S.stopped = false; maybeStart(); break;
+    case 'skip': if (startNow()) return true; if (S.current) { toastAll(`Pulada: ${label(S.current)}`); nextAfterSong(); return true; } break;
+    case 'stop': cancelWait(); S.stopped = true; S.current = null; S.paused = false; break;
+    case 'play': if (startNow()) return true; S.stopped = false; maybeStart(); break;
     case 'volUp': S.volume = Math.min(100, S.volume + 5); break;
     case 'volDown': S.volume = Math.max(0, S.volume - 5); break;
     case 'vol': S.volume = Math.max(0, Math.min(100, Math.round(+arg || 0))); break;
@@ -337,7 +352,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST') {
       const b = await body(req);
-      if (['/api/config', '/api/rescan', '/api/update'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
+      if (['/api/config', '/api/rescan', '/api/update', '/api/quit'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
       if (p === '/api/reserve') return json(res, reserveLocal(b.code, b.by));
@@ -346,10 +361,11 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/ended') {
         if (S.current && S.current.id === b.id) {
           if (b.error) toastAll(`Não foi possível tocar ${label(S.current)}: ${b.error}`, 'err');
-          startNext();
+          nextAfterSong();
         }
         return json(res, { ok: true });
       }
+      if (p === '/api/quit') { json(res, { ok: true }); setTimeout(quitAll, 300); return; }
       if (p === '/api/update') { await checkUpdate(true); return json(res, { ok: true, update: UPD, version: VERSION }); }
       if (p === '/api/rescan') { await scanVideos(); loadCatalog(true); broadcastState(); return json(res, { ok: true, counts: counts(), catalog: CAT.size }); }
       if (p === '/api/config') {
@@ -359,6 +375,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.youtubeApiKey === 'string' && !b.youtubeApiKey.startsWith('••••')) CFG.youtubeApiKey = b.youtubeApiKey.trim();
         if (typeof b.resetTom === 'boolean') CFG.resetTom = b.resetTom;
         if (typeof b.pin === 'string') CFG.pin = b.pin.trim().slice(0, 20);
+        if (b.gapSeconds != null) CFG.gapSeconds = Math.max(0, Math.min(300, Math.round(+b.gapSeconds || 0)));
         if (b.volume != null) CFG.volume = Math.max(0, Math.min(100, +b.volume || 0));
         saveCfg(); await scanVideos(); loadCatalog(true); broadcastState();
         return json(res, { ok: true, counts: counts(), catalog: CAT.size, catalogFound: catSource });
@@ -460,6 +477,19 @@ function guessVideoDir() {
   const tries = [BASE, path.join(BASE, 'Musicas'), path.join(BASE, 'Músicas'), path.join(BASE, 'Videos'), path.join(BASE, 'Vídeos')];
   for (const d of tries) { try { if (fs.readdirSync(d).some(n => /\d+\.(mp4|rps|mkv|webm|avi)$/i.test(n))) { CFG.videoDirs = [d]; saveCfg(); return; } } catch {} }
 }
+let browserPid = 0;
+function quitAll() {
+  log('Fechando o karaokê…');
+  const done = () => { server.close(); setTimeout(() => process.exit(0), 200); };
+  if (process.platform === 'win32') {
+    const dir = path.join(process.env.LOCALAPPDATA || BASE, 'KaraokeTV').replace(/'/g, "''");
+    // fecha só o navegador do karaokê (perfil KaraokeTV), sem mexer no Chrome/Edge normal
+    const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${dir}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    const k = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { stdio: 'ignore', windowsHide: true });
+    k.on('exit', done); k.on('error', () => { if (browserPid) spawn('taskkill', ['/PID', String(browserPid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('exit', done); else done(); });
+    setTimeout(done, 6000);
+  } else done();
+}
 function openBrowser() {
   if (!CFG.openBrowser || process.platform !== 'win32') return;
   const L = process.env.LOCALAPPDATA || '', PF = process.env.ProgramFiles || 'C:\\Program Files', PF86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
@@ -471,7 +501,7 @@ function openBrowser() {
   const args = [`--user-data-dir=${path.join(L || BASE, 'KaraokeTV')}`, '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check',
     '--disable-features=Translate,TranslateUI', '--overscroll-history-navigation=0', '--disable-pinch'];
   args.push(CFG.kiosk ? '--kiosk' : '--start-fullscreen', url);
-  spawn(exe, args, { detached: true, stdio: 'ignore' }).unref();
+  const ch = spawn(exe, args, { detached: true, stdio: 'ignore' }); ch.unref(); browserPid = ch.pid;
 }
 guessVideoDir();
 loadCatalog(true);

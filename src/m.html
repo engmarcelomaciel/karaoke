@@ -211,7 +211,7 @@ function connect(){
   es.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'state') onState(m); };
 }
 const itTitle = it => it.type === 'yt' ? `<span class="ytTag">YouTube</span> ${esc(it.title)}` : esc(it.title || 'Música ' + it.code);
-let LOADED_VER = null;
+let LOADED_VER = null, waitEnd = 0, wTimer = 0;
 function onState(m){
   if (LOADED_VER && m.version && m.version !== LOADED_VER) { location.reload(); return; }
   LOADED_VER = LOADED_VER || m.version;
@@ -220,9 +220,14 @@ function onState(m){
   if (m.filesV !== filesV) { filesV = m.filesV; loadFiles(); }
   $('#brand').textContent = m.title; document.title = m.title + ' · controle';
   const c = m.current;
-  $('#nowL').innerHTML = c ? `${m.paused ? 'Pausado' : 'Tocando agora'}${c.by ? ` · <span class="by">${esc(c.by)}</span>` : ''}` : (m.queue.length && m.stopped ? 'Parado' : 'Nada tocando');
-  $('#nowT').innerHTML = c ? `${c.type === 'local' ? `<span style="color:var(--cyan)">${c.code}</span> ` : ''}${itTitle(c)}` : (m.queue.length ? `${m.queue.length} na fila` : 'Escolha uma música 🎤');
-  $('#nowA').textContent = c ? c.artist || '' : '';
+  if (!c && m.waiting && m.queue.length) { waitEnd = Date.now() + m.waiting.remainMs; const nx = m.queue[0];
+    $('#nowL').innerHTML = `Próxima em <span id="wSec">${Math.ceil(m.waiting.remainMs / 1000)}</span> s${nx.by ? ` · <span class="by">${esc(nx.by)}</span>` : ''}`;
+    $('#nowT').innerHTML = `${nx.type === 'local' ? `<span style="color:var(--cyan)">${nx.code}</span> ` : ''}${itTitle(nx)}`; $('#nowA').textContent = nx.artist || '';
+    $('#bPause').innerHTML = '▶<small>começar</small>'; clearInterval(wTimer); wTimer = setInterval(() => { const el = $('#wSec'); if (el) el.textContent = Math.max(0, Math.ceil((waitEnd - Date.now()) / 1000)); }, 250);
+  } else { clearInterval(wTimer); $('#bPause').innerHTML = '⏯<small>pausa</small>'; }
+  if (!(!c && m.waiting && m.queue.length)) $('#nowL').innerHTML = c ? `${m.paused ? 'Pausado' : 'Tocando agora'}${c.by ? ` · <span class="by">${esc(c.by)}</span>` : ''}` : (m.queue.length && m.stopped ? 'Parado' : 'Nada tocando');
+  if (!(!c && m.waiting && m.queue.length)) $('#nowT').innerHTML = c ? `${c.type === 'local' ? `<span style="color:var(--cyan)">${c.code}</span> ` : ''}${itTitle(c)}` : (m.queue.length ? `${m.queue.length} na fila` : 'Escolha uma música 🎤');
+  if (!(!c && m.waiting && m.queue.length)) $('#nowA').textContent = c ? c.artist || '' : '';
   $('#vVol').textContent = `Volume ${m.volume}%`;
   const yt = c?.type === 'yt';
   $('#vTom').textContent = yt ? 'Tom: indisponível no YouTube' : m.tom === 0 ? 'Tom normal' : `Tom ${m.tom > 0 ? '+' : ''}${m.tom}`;
@@ -232,6 +237,7 @@ function onState(m){
   renderLock(); renderQueue();
 }
 document.querySelectorAll('.ctrls button').forEach(bt => bt.addEventListener('click', () => { vib(); const c = bt.dataset.c;
+  if (c === 'pause' && ST?.waiting) { cmd('go'); return; }
   if (c === 'pause' && !ST?.current) { if (ST?.queue.length) cmd('play'); return; }
   if (c === 'skip' && ST?.current && unlocked() && !confirm('Pular a música que está tocando?')) return;
   cmd(c); }));
