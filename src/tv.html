@@ -164,7 +164,8 @@ body.playing #toast{top:calc(var(--u)*26)}
     <button data-act="volDown">🔉<small>vol −</small></button><button data-act="volUp">🔊<small>vol +</small></button>
     <button data-act="tomDown">♭<small>tom −</small></button><button data-act="tomUp">♯<small>tom +</small></button>
     <span class="sep"></span>
-    <button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
+    <button data-act="dislike">👎<small>não gostei</small></button>
+    <button data-act="search">🔍<small>buscar</small></button><button data-act="keypad">🔢<small>reservar</small></button><button data-act="exit">⏹<small>parar</small></button><button data-act="quit">⏻<small>fechar</small></button>
   </div>
 </div>
 <div class="osd" id="osd"></div>
@@ -205,6 +206,18 @@ body.playing #toast{top:calc(var(--u)*26)}
       <div class="updBox"><label class="chk" style="font-size:calc(var(--u)*1.6)"><input type="checkbox" id="cfAutoUpd"> Atualizar o programa automaticamente</label>
         <span id="updInfo"></span><button class="btn sec sm" id="btnUpd">Procurar atualização</button></div>
       <p style="grid-column:1/-1;font-size:calc(var(--u)*1.35)" id="cfInfo"></p>
+      <h3>Tela e vídeos</h3>
+      <label>Formato da tela<select id="cfScreen"><option value="auto">Tela inteira (como está)</option><option value="16:9">16:9 — TV / monitor HD, Full HD, 4K</option><option value="4:3">4:3 — TV / monitor antigo</option><option value="21:9">21:9 — ultra-wide</option></select></label>
+      <label>Vídeos antigos (4:3)<select id="cfFit"><option value="contain">Proporção original (faixas pretas nos lados)</option><option value="stretchOld">Esticar os antigos para preencher a tela</option><option value="zoomOld">Ampliar os antigos (corta um pouco em cima e embaixo, sem distorcer)</option><option value="fill">Esticar todos os vídeos para preencher</option></select></label>
+      <p style="grid-column:1/-1;font-size:calc(var(--u)*1.25);color:var(--muted);margin:0">Use “16:9” para simular aqui no ultra-wide como vai ficar na TV. Vale para os vídeos da pasta; os do YouTube sempre mantêm a proporção.</p>
+      <h3>YouTube: aprender sozinho</h3>
+      <div style="grid-column:1/-1;font-size:calc(var(--u)*1.4);display:grid;gap:calc(var(--u)*.8)">
+        <label class="chk"><input type="checkbox" id="cfLearn"> Toda madrugada às 03:30, usar a cota que sobrou do dia para guardar a versão do YouTube das músicas sem vídeo na pasta (com o programa aberto)</label>
+        <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="learnInfo" style="flex:1 1 100%;color:var(--muted)"></span>
+          <button class="btn sec sm" id="btnLearnNow">Aprender agora</button><button class="btn sec sm" id="btnLearnTask">Agendar no Windows (mesmo com o programa fechado)</button></div>
+        <label class="chk"><input type="checkbox" id="cfExtra"> Baixar o catálogo complementar (lançamentos RAF que faltam no seu Dados_Ct) — os seus arquivos têm prioridade</label>
+        <div class="row" style="flex-wrap:wrap;gap:calc(var(--u)*1)"><span id="badInfo" style="flex:1;color:var(--muted)"></span><button class="btn sec sm" id="btnBadReset">Desfazer “não gostei”</button></div>
+      </div>
       <h3>Teclas desta TV</h3>
       <div id="keyList" style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:0 calc(var(--u)*3)"></div>
       <div class="row" style="grid-column:1/-1"><button class="btn sec" id="btnResetKeys">Restaurar teclas padrão</button></div>
@@ -261,10 +274,11 @@ const cmd = (c, arg) => api('/api/cmd', {cmd:c, arg});
 
 /* ---------- teclas (guardadas nesta TV) ---------- */
 const ACTIONS = [['confirm','Confirmar / tocar'],['clear','Limpar código'],['cancel','Cancelar / pular música'],['pause','Pausar'],
-  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],
+  ['next','Próxima música'],['restart','Reiniciar (2× rápido = anterior)'],['volUp','Volume +'],['volDown','Volume −'],['tomUp','Tom + (mais agudo)'],['tomDown','Tom − (mais grave)'],['dislike','Não gostei (troca a versão)'],
   ['search','Buscar por nome'],['stats','Contadores'],['setup','Configurações'],['fullscreen','Tela cheia'],['exit','Parar / voltar'],['quit','Fechar o karaokê']];
-const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
+const DEFKEYS = {next:'ARROWRIGHT',restart:'ARROWLEFT',confirm:'ENTER',clear:'U',cancel:'Q',pause:'SPACE',volUp:'M',volDown:'N',tomUp:'ARROWUP',tomDown:'ARROWDOWN',dislike:'X',search:'B',stats:'F10',setup:'E',fullscreen:'F',exit:'ESC',quit:'F12'};
 let KEYS = {...DEFKEYS}; try { Object.assign(KEYS, JSON.parse(localStorage.getItem('karaoke.keys') || '{}')); } catch {}
+if (Object.entries(KEYS).some(([a, k]) => k === KEYS.dislike && a !== 'dislike')) KEYS.dislike = ''; // tecla já usada por outra ação
 const saveKeys = () => { try { localStorage.setItem('karaoke.keys', JSON.stringify(KEYS)); } catch {} };
 const keyLabel = k => ({SPACE:'Espaço', ENTER:'Enter', ESC:'Esc', ARROWUP:'↑', ARROWDOWN:'↓', ARROWLEFT:'←', ARROWRIGHT:'→', BACKSPACE:'⌫', PAGEUP:'PgUp', PAGEDOWN:'PgDn'}[k] || k || '—');
 
@@ -286,7 +300,24 @@ function connect(){
     else if (m.type === 'cmd' && m.cmd === 'restart' && current && current.id === m.id) restartLocal(); };
 }
 let LOADED_VER = null;
+/* formato da tela (simula 16:9 / 4:3 num monitor diferente) e ajuste dos vídeos antigos */
+let SCREEN = 'auto', FIT = 'contain';
+function applyScreen(){
+  const r = {'16:9':16/9, '4:3':4/3, '21:9':64/27}[SCREEN], b = document.body, h0 = document.documentElement;
+  if (!r) { b.removeAttribute('style'); h0.style.removeProperty('--u'); h0.style.removeProperty('background'); return; }
+  const W = innerWidth, H = innerHeight; let w = W, h = W / r; if (h > H) { h = H; w = H * r; }
+  b.style.cssText = `width:${w}px;height:${h}px;margin:${(H - h) / 2}px auto 0;position:relative;overflow:hidden;transform:translateZ(0)`;
+  h0.style.background = '#000'; h0.style.setProperty('--u', Math.min(w / 100, h * 1.78 / 100) + 'px');
+}
+function applyFit(){
+  const v = $('#video'), ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16/9, old = ar < 1.5;
+  v.style.objectFit = FIT === 'fill' || (FIT === 'stretchOld' && old) ? 'fill' : FIT === 'zoomOld' && old ? 'cover' : 'contain';
+}
+addEventListener('resize', applyScreen);
+$('#video').addEventListener('loadedmetadata', applyFit);
 function onState(m){
+  if (m.screenFormat && m.screenFormat !== SCREEN) { SCREEN = m.screenFormat; applyScreen(); }
+  if (m.videoFit && m.videoFit !== FIT) { FIT = m.videoFit; applyFit(); }
   if (LOADED_VER && m.version && m.version !== LOADED_VER) { location.reload(); return; }
   LOADED_VER = LOADED_VER || m.version;
   const first = !ST; ST = m; $('#verTag').textContent = 'versão ' + m.version;
@@ -504,7 +535,7 @@ function statusOf(code){
 }
 function renderPreview(){
   const p = $('#preview');
-  if (!codeBuf) { p.innerHTML = `<div class="pHint">Ou aperte <kbd>${keyLabel(KEYS.search)}</kbd> para buscar pelo nome</div>`; return; }
+  if (!codeBuf) { p.innerHTML = `<div class="pHint">Ou aperte <kbd>${keyLabel(KEYS.search)}</kbd> ou comece a digitar o nome</div>`; return; }
   const code = full(codeBuf), s = CAT.get(code), [cls, txt] = statusOf(code);
   if (!s && codeBuf.length < 5) { p.innerHTML = `<div class="pHint">Continue digitando…</div>`; return; }
   p.innerHTML = s ? `<div class="pTitle">${esc(s.title)}</div><div class="pArtist">${esc(s.artist)}</div>${s.start ? `<div class="pStart">“${esc(s.start)}…”</div>` : ''}<div class="pStatus ${cls}">${txt}</div>`
@@ -587,11 +618,14 @@ function renderResults(){
 async function reserveSel(){
   const s = results[sel]; if (!s) return;
   if (s.kind === 'yt') { const r = await api('/api/reserve-yt', {id:s.id, title:s.title, channel:s.channel}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); }
-  else { const r = await api('/api/reserve', {code:s.code}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); }
+  else { const r = await api('/api/reserve', {code:s.code}); sfx(r.ok ? 'ok' : 'err'); toast(r.msg, r.ok ? 'ok' : 'err'); if (r.ok && $('#searchOv').classList.contains('mini')) closeOverlay(); return; }
+  if ($('#searchOv').classList.contains('mini')) closeOverlay();
 }
-$('#searchInput').addEventListener('input', () => { if (src !== 'youtube') doSearch(); });
 $('#results').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) { sel = +li.dataset.i; reserveSel(); } });
-function openSearch(){ openOverlay('search'); const i = $('#searchInput'); i.value = ''; ytQuery = ''; src = 'pasta'; doSearch(); setTimeout(() => i.focus(), 30); }
+$('#searchInput').addEventListener('input', () => { if (src !== 'youtube') doSearch(); });
+function openSearch(first){
+  openOverlay('search'); $('#searchOv').classList.toggle('mini', !!ST?.current || !!ST?.waiting); // tocando: busca compacta no alto, sem tapar o vídeo
+  const i = $('#searchInput'); i.value = first || ''; ytQuery = ''; src = 'pasta'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); doSearch(); }
 
 /* configurações */
 function renderKeys(){
@@ -615,17 +649,30 @@ function renderUpd(c){
 async function openSetup(keepDraft){
   const c = await api('/api/config');
   if (!keepDraft) { draftDirs = [...c.videoDirs]; $('#cfTitle').value = c.title; $('#cfVol').value = c.volume; $('#cfCat').value = c.catalogPath; $('#cfYt').value = c.youtubeApiKey; $('#cfResetTom').checked = c.resetTom; $('#cfPin').value = c.pin || ''; $('#cfGap').value = c.gapSeconds ?? 30; $('#cfFair').checked = c.fairQueue !== false; $('#cfYtFb').checked = c.ytFallback !== false; }
-  dirStat = c.dirs || []; renderDirs(); renderUpd(c);
+  dirStat = c.dirs || []; renderDirs(); renderUpd(c); renderLearn(c.learn, c.bad);
+  if (!keepDraft) { $('#cfScreen').value = c.screenFormat || 'auto'; $('#cfFit').value = c.videoFit || 'contain'; }
+  if (!keepDraft) { $('#cfLearn').checked = c.learn?.enabled !== false; $('#cfExtra').checked = c.extraCatalog !== false; }
   $('#cfInfo').innerHTML = `Total: ${c.counts.video.toLocaleString('pt-BR')} vídeos · ${c.counts.rps.toLocaleString('pt-BR')} .rps · ${c.counts.other} outros formatos · catálogo: <b>${c.catalogSize.toLocaleString('pt-BR')} músicas</b>${c.catalogFound ? '' : ' — nenhum Dados_Ct encontrado'}`
-    + (c.catalogFiles || []).slice().reverse().map(f => `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
+    + (c.catalogFiles || []).slice().reverse().map(f => f.extra ? `<br>· complementar (GitHub): ${esc(f.path.split(/[\\/]/).pop())} — ${f.songs.toLocaleString('pt-BR')} músicas, ${f.added.toLocaleString('pt-BR')} que faltavam no seu catálogo` : `<br>· ${esc(f.path)} — ${f.songs.toLocaleString('pt-BR')} músicas, ${new Date(f.date).toLocaleDateString('pt-BR')}${f.added ? ` (+${f.added.toLocaleString("pt-BR")} que os mais antigos não tinham)` : ''}`).join('');
   renderKeys(); if (overlay !== 'setup') openOverlay('setup');
 }
 async function saveSetup(){
   toast('Salvando e lendo as pastas…');
-  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked});
+  const r = await api('/api/config', {title:$('#cfTitle').value, volume:+$('#cfVol').value, videoDirs:draftDirs, catalogPath:$('#cfCat').value, youtubeApiKey:$('#cfYt').value, resetTom:$('#cfResetTom').checked, autoUpdate:$('#cfAutoUpd').checked, pin:$('#cfPin').value, gapSeconds:+$('#cfGap').value, fairQueue:$('#cfFair').checked, ytFallback:$('#cfYtFb').checked, learn:$('#cfLearn').checked, extraCatalog:$('#cfExtra').checked, screenFormat:$('#cfScreen').value, videoFit:$('#cfFit').value});
   toast(`Salvo: ${r.counts.video.toLocaleString('pt-BR')} vídeos · ${r.catalog.toLocaleString('pt-BR')} músicas no catálogo`, r.counts.video ? 'ok' : 'err'); openSetup();
 }
 $('#btnSave').onclick = saveSetup;
+function renderLearn(L, bad){
+  if (L) { $('#learnInfo').textContent = `${L.cached.toLocaleString('pt-BR')} músicas já com versão do YouTube guardada`
+      + (L.running ? ' · aprendendo agora…' : L.lastRun ? ` · última vez ${new Date(L.lastRun).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}: ${L.msg}` : '');
+    const b = $('#btnLearnTask'); b.textContent = L.task ? 'Remover a tarefa agendada do Windows' : 'Agendar no Windows (mesmo com o programa fechado)'; b.dataset.on = L.task ? '1' : ''; }
+  if (bad) $('#badInfo').textContent = bad.yt || bad.local ? `👎 Não gostei: ${bad.yt} versões do YouTube descartadas · ${bad.local} vídeos da pasta trocados pelo YouTube` : '👎 Nenhuma versão descartada (tecla X ou botão no celular durante a música)';
+}
+let learnPoll = null;
+$('#btnLearnNow').onclick = async () => { const r = await api('/api/learn', {run:true}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn);
+  clearInterval(learnPoll); learnPoll = setInterval(async () => { const x = await api('/api/learn', {}); renderLearn(x.learn); if (!x.learn.running) { clearInterval(learnPoll); toast(x.learn.msg, 'ok'); } }, 3000); };
+$('#btnLearnTask').onclick = async () => { const on = !$('#btnLearnTask').dataset.on; toast(on ? 'Criando a tarefa agendada…' : 'Removendo…'); const r = await api('/api/learn', {task:on}); toast(r.msg, r.ok ? 'ok' : 'err'); renderLearn(r.learn); };
+$('#btnBadReset').onclick = async () => { const r = await api('/api/naogostei-reset', {}); renderLearn(null, r.bad); toast('Lista de “não gostei” zerada', 'ok'); };
 $('#btnAddDir').onclick = () => openBrowse('dir', '', p => { if (!draftDirs.includes(p)) draftDirs.push(p); renderDirs(); saveSetup(); });
 $('#btnPickCat').onclick = () => { const cur = $('#cfCat').value.trim(); openBrowse('file', cur ? cur.replace(/[\\/][^\\/]*\.ini$/i, '') : (draftDirs[0] || ''), p => { $('#cfCat').value = p; saveSetup(); }); };
 $('#btnUpd').onclick = async () => {
@@ -737,10 +784,12 @@ document.addEventListener('keydown', async e => {
   if (d !== null && !e.ctrlKey && !e.altKey) { e.preventDefault(); typeDigit(d); return; }
   if (k === 'BACKSPACE') { e.preventDefault(); codeBuf = codeBuf.slice(0, -1); renderCode(); return; }
   const act = Object.keys(K).find(id => K[id] === k) || (k === '+' ? 'tomUp' : k === '-' ? 'tomDown' : null);
+  if (!act && !overlay && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /\p{L}/u.test(e.key)) { e.preventDefault(); openSearch(e.key); return; } // começou a digitar um nome: abre a busca
   if (!act) return;
   e.preventDefault();
   doAction(act);
 });
+let lastDislike = 0;
 function doAction(act){
   switch (act) {
     case 'keypad': openKeypad(); break;
@@ -759,6 +808,12 @@ function doAction(act){
     case 'volDown': cmd('volDown'); break;
     case 'tomUp': cmd('tomUp'); break;
     case 'tomDown': cmd('tomDown'); break;
+    case 'dislike': {
+      if (!ST?.current) break;
+      const now = Date.now();
+      if (now - lastDislike > 4000) { lastDislike = now; toast(`👎 Descartar esta versão${ST.current.type === 'yt' ? '' : ' (vídeo da pasta)'} e procurar outra? Aperte de novo para confirmar`); break; }
+      lastDislike = 0; api('/api/cmd', {cmd:'dislike'}).then(r => { if (!r.ok) toast(r.msg || 'Não foi possível', 'err'); }); break;
+    }
     case 'search': openSearch(); break;
     case 'stats': openStats(); break;
     case 'setup': openSetup(); break;

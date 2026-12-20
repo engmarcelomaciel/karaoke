@@ -17,7 +17,8 @@ const STATS_FILE = path.join(BASE, 'karaoke-stats.json');
 /* ---------------- configuração ---------------- */
 const VERSION = require('./package.json').version;
 const RESTARTED = process.argv.includes('--restarted');
-const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true,
+const LEARN_MODE = process.argv.includes('--aprender'); // chamado pela tarefa agendada do Windows
+const DEF_CFG = { port: 8080, title: 'Karaokê', videoDirs: [], catalogPath: '', youtubeApiKey: '', autoUpdate: true, updateRepo: 'engmarcelomaciel/karaoke', pin: '', authSalt: '', gapSeconds: 30, fairQueue: true, ytFallback: true, learn: true, learnMax: 90, extraCatalog: true, screenFormat: 'auto', videoFit: 'contain',
   openBrowser: true, kiosk: true, lanIp: '', volume: 80, resetTom: true };
 function readJSON(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; } }
 let CFG = { ...DEF_CFG, ...readJSON(CFG_FILE, {}) };
@@ -70,6 +71,8 @@ function parseCatalog(text) {
    Os arquivos são lidos do mais antigo para o mais novo; o mais novo prevalece, e os campos vazios são completados pelos outros. */
 const INI_RE = /^dados[ _-]?ct.*\.ini$/i;
 let INI_LIST = [], INI_FROM_SCAN = new Set(), CAT_FILES = [];
+const EXTRA_DIR = path.join(BASE, 'catalogo-extra'), EXTRA_NAMES = ['Dados_Ct_RAF.ini'];
+const isExtra = f => path.resolve(f).toLowerCase().startsWith(path.resolve(EXTRA_DIR).toLowerCase() + path.sep);
 function refreshIniList() {
   const set = new Set();
   if (CFG.catalogPath) {
@@ -77,6 +80,8 @@ function refreshIniList() {
   }
   for (const f of INI_FROM_SCAN) set.add(f);
   if (!set.size) findIni(BASE, 2).forEach(f => set.add(f));
+  for (const f of [...set]) if (isExtra(f)) set.delete(f);
+  if (CFG.extraCatalog !== false) findIni(EXTRA_DIR, 0).forEach(f => set.add(f)); // catálogo complementar baixado do GitHub
   INI_LIST = [...set].filter(f => { try { return fs.statSync(f).isFile(); } catch { return false; } });
 }
 function findIni(dir, depth) {
@@ -93,8 +98,8 @@ function findIni(dir, depth) {
 let catSig = '';
 function loadCatalog(force) {
   if (force) refreshIniList();
-  const files = INI_LIST.map(f => { try { const st = fs.statSync(f); return { f, mtime: st.mtimeMs, size: st.size }; } catch { return null; } }).filter(Boolean)
-    .sort((a, b) => a.mtime - b.mtime);
+  const files = INI_LIST.map(f => { try { const st = fs.statSync(f); return { f, mtime: st.mtimeMs, size: st.size, extra: isExtra(f) }; } catch { return null; } }).filter(Boolean)
+    .sort((a, b) => (b.extra - a.extra) || a.mtime - b.mtime); // o complementar entra primeiro: os seus arquivos sempre prevalecem
   const sig = files.map(x => x.f + '|' + x.mtime + '|' + x.size).join('\n');
   if (!force && sig === catSig) return false;
   const merged = new Map(), info = [];
@@ -106,8 +111,10 @@ function loadCatalog(force) {
       if (!cur) { merged.set(code, { ...e }); novas++; continue; }
       for (const k of ['artist', 'title', 'start', 'file']) if (e[k]) cur[k] = e[k];
     }
-    info.push({ path: x.f, songs: m.size, added: novas, date: new Date(x.mtime).toISOString() });
+    info.push({ path: x.f, songs: m.size, added: novas, date: new Date(x.mtime).toISOString(), extra: x.extra, keys0: [...m.keys()] });
   }
+  { const ownCodes = new Set(); for (const x of info) if (!x.extra) for (const k of x.keys0) ownCodes.add(k); // complementar: conta só o que falta nos seus arquivos
+    for (const x of info) { if (x.extra) x.added = x.keys0.filter(k => !ownCodes.has(k)).length; delete x.keys0; } }
   CAT = merged; CAT_FILES = info;
   const src = !files.length ? '' : files.length === 1 ? files[0].f : `${files.length} arquivos Dados_Ct mesclados`, mtime = 0;
   catSig = sig;
@@ -206,7 +213,7 @@ function publicState() {
   const pub = it => it && (({ owner, ...rest }) => rest)(it);
   return { type: 'state', queue: S.queue.map(pub), current: pub(S.current), paused: S.paused, stopped: S.stopped,
     waiting: S.waitUntil ? { remainMs: Math.max(0, S.waitUntil - Date.now()), totalMs: (CFG.gapSeconds || 0) * 1000 } : null, volume: S.volume, tom: S.tom,
-    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
+    title: CFG.title, version: VERSION, locked: !!CFG.pin, ytFallback: ytFallbackOn(), screenFormat: CFG.screenFormat, videoFit: CFG.videoFit, canQuit: !!CFG.pin, catalogOk: !!catSource, phoneUrl: phoneUrl(), catV, filesV, yt: !!CFG.youtubeApiKey, counts: counts(), stats: STATS, resetTom: CFG.resetTom };
 }
 const clients = new Set();
 function send(res, obj) { try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {} }
@@ -257,8 +264,14 @@ const YTC_FILE = path.join(BASE, 'karaoke-youtube.json');
 let YTC = readJSON(YTC_FILE, {});
 const saveYtc = () => { try { fs.writeFileSync(YTC_FILE, JSON.stringify(YTC)); } catch {} };
 const ytFallbackOn = () => !!(CFG.ytFallback && CFG.youtubeApiKey);
+/* “Não gostei”: versões do YouTube descartadas e códigos cujo vídeo da pasta é ruim (esses passam a tocar pelo YouTube) */
+const BAD_FILE = path.join(BASE, 'karaoke-naogostei.json');
+let BAD = { yt: {}, local: {}, ...readJSON(BAD_FILE, {}) };
+const saveBad = () => { try { fs.writeFileSync(BAD_FILE, JSON.stringify(BAD)); } catch {} };
+const badCounts = () => ({ yt: Object.keys(BAD.yt).length, local: Object.keys(BAD.local).length });
 async function ytForCode(code) {
   const hit = YTC[code];
+  if (hit && hit.ids) { const ok = hit.ids.filter(x => !BAD.yt[x.id]); if (ok.length !== hit.ids.length) { hit.ids = ok; saveYtc(); } }
   if (hit && hit.ids && hit.ids.length) return hit;
   const s = CAT.get(code); if (!s) return { error: `Código ${code} não encontrado` };
   const r = await ytSearch(`${s.title} ${s.artist}`.trim());
@@ -266,8 +279,8 @@ async function ytForCode(code) {
   const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const words = norm(s.title).split(/\W+/).filter(w => w.length > 2);
   const score = it => { const t = norm(it.title); return (/karaok|videok|playback|instrumental/.test(t) ? 10 : 0) + words.filter(w => t.includes(w)).length; };
-  const ids = r.items.map((it, i) => ({ it, sc: score(it) - i * 0.01 })).sort((a, b) => b.sc - a.sc).slice(0, 5).map(x => ({ id: x.it.id, title: x.it.title, channel: x.it.channel }));
-  if (!ids.length) return { error: `Não achei versão karaokê no YouTube para ${code} · ${s.title}` };
+  const ids = r.items.filter(it => !BAD.yt[it.id]).map((it, i) => ({ it, sc: score(it) - i * 0.01 })).sort((a, b) => b.sc - a.sc).slice(0, 5).map(x => ({ id: x.it.id, title: x.it.title, channel: x.it.channel }));
+  if (!ids.length) { YTC[code] = { ids: [], at: Date.now(), none: true }; saveYtc(); return { error: `Não achei versão karaokê no YouTube para ${code} · ${s.title}` }; }
   YTC[code] = { ids, at: Date.now() }; saveYtc();
   log(`YouTube: ${code} · ${s.title} → ${ids[0].id} (${ids[0].title})`);
   return YTC[code];
@@ -299,9 +312,10 @@ async function reserveLocal(rawCode, by, cid) {
   const code = String(rawCode || '').replace(/\D/g, '').slice(-5).padStart(5, '0');
   if (!/^\d{5}$/.test(code) || code === '00000') return { ok: false, msg: 'Código inválido' };
   const f = FILES.get(code), s = CAT.get(code);
-  if ((!f || f.kind === 'rps') && s && ytFallbackOn()) {
+  if ((!f || f.kind === 'rps' || BAD.local[code]) && s && ytFallbackOn()) {
     const y = await ytForCode(code);
-    if (!y.ids) return { ok: false, msg: y.error || 'Não foi possível buscar no YouTube' };
+    if ((!y.ids || !y.ids.length) && f && f.kind !== 'rps') return reserveFile(code, f, s, by, cid); // sem outra opção: usa o vídeo da pasta mesmo
+    if (!y.ids || !y.ids.length) return { ok: false, msg: y.error || 'Não foi possível buscar no YouTube' };
     const it = { id: uid(), type: 'yt', yt: y.ids[0].id, alts: y.ids.map(x => x.id), code, title: s.title, artist: s.artist,
       by: String(by || '').slice(0, 24), owner: String(cid || '').slice(0, 64) };
     enqueue(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
@@ -310,6 +324,9 @@ async function reserveLocal(rawCode, by, cid) {
   }
   if (!f) return { ok: false, msg: s ? `Sem vídeo na pasta: ${code} · ${s.title}${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` : `Código ${code} não encontrado` };
   if (f.kind === 'rps') return { ok: false, msg: `${code} · ${s?.title || ''} é .rps protegido — só toca no RPS${CFG.youtubeApiKey ? '' : ' (configure a chave do YouTube para tocar pela internet)'}` };
+  return reserveFile(code, f, s, by, cid);
+}
+function reserveFile(code, f, s, by, cid) {
   const it = { id: uid(), type: 'local', code, ...songInfo(code), by: String(by || '').slice(0, 24), ext: f.ext, owner: String(cid || '').slice(0, 64) };
   enqueue(it); S.stopped = S.stopped && !!S.current; maybeStart(); broadcastState();
   if (it.by) toastAll(`${it.by} reservou ${label(it)}`, 'ok');
@@ -348,6 +365,107 @@ async function ytSearch(q) {
     const j = await getJSON(u);
     return { ok: true, items: (j.items || []).filter(i => i.id?.videoId).map(i => ({ id: i.id.videoId, title: decodeHtml(i.snippet.title), channel: decodeHtml(i.snippet.channelTitle), thumb: i.snippet.thumbnails?.medium?.url || i.snippet.thumbnails?.default?.url || '' })) };
   } catch (e) { return { ok: false, msg: 'Erro na busca do YouTube: ' + e.message }; }
+}
+async function dislike() {
+  const c = S.current; if (!c) return { ok: false, msg: 'Nada tocando agora' };
+  const swapTo = (y, msg) => { S.current = { ...c, ext: undefined, type: 'yt', id: uid(), yt: y.ids[0].id, alts: y.ids.map(x => x.id), startedAt: Date.now() }; S.paused = false; toastAll(msg, 'ok'); broadcastState(); return { ok: true, msg }; };
+  if (c.type === 'yt') {
+    BAD.yt[c.yt] = { code: c.code || '', title: c.title || '', at: Date.now() }; saveBad();
+    log(`Não gostei: YouTube ${c.yt} (${c.code || ''} ${c.title})`);
+    if (c.code && CAT.get(c.code) && CFG.youtubeApiKey) {
+      const y = await ytForCode(c.code);
+      if (y.ids && y.ids.length) return swapTo(y, '👎 Versão descartada — tocando outra');
+      toastAll(`👎 Descartada. ${y.error || 'Não achei outra versão.'}`, 'err');
+    } else toastAll(`👎 Descartada: ${label(c)}`);
+    nextAfterSong(); return { ok: true, msg: 'Descartada' };
+  }
+  BAD.local[c.code] = Date.now(); saveBad(); log(`Não gostei: vídeo da pasta ${c.code} (${c.title})`);
+  if (ytFallbackOn() && CAT.get(c.code)) {
+    const y = await ytForCode(c.code);
+    if (y.ids && y.ids.length) return swapTo(y, '👎 Vídeo da pasta descartado — tocando a versão do YouTube');
+    toastAll(`👎 Anotado. ${y.error || ''}`, 'err');
+  } else toastAll(`👎 Anotado: ${c.code} vai pelo YouTube quando a chave estiver configurada`);
+  nextAfterSong(); return { ok: true, msg: 'Anotado' };
+}
+/* Aprender sozinho: usa a cota que sobrou do dia para já deixar guardada a versão do YouTube das músicas sem vídeo na pasta.
+   Roda às 03:30 (antes da cota renovar, às 04h/05h de Brasília) pelo próprio programa aberto ou pela tarefa agendada do Windows. */
+const LEARN_TASK = 'Karaoke - aprender YouTube';
+let LEARN = { running: false, lastDay: '', lastRun: 0, learned: 0, tried: 0, msg: '', ...readJSON(path.join(BASE, 'karaoke-aprender.json'), {}), running: false };
+const saveLearn = () => { try { const { running, ...r } = LEARN; fs.writeFileSync(path.join(BASE, 'karaoke-aprender.json'), JSON.stringify(r)); } catch {} };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function learnQueue() {
+  const need = c => { const f = FILES.get(c); if (f && f.kind !== 'rps' && !BAD.local[c]) return false;
+    const h = YTC[c]; if (h && h.ids && h.ids.length) return false; if (h && h.none && Date.now() - h.at < 30 * 864e5) return false; return CAT.has(c); };
+  const fav = new Set(); for (const r of Object.values(FAV)) for (const it of r.items || []) if (it.code && need(it.code)) fav.add(it.code);
+  const rest = [...CAT.keys()].filter(c => !fav.has(c) && need(c)).sort((a, b) => b.localeCompare(a)); // favoritos primeiro, depois as mais novas
+  return [...fav, ...rest];
+}
+async function learn(manual) {
+  if (LEARN.running) return { ok: false, msg: 'Já está aprendendo' };
+  if (!CFG.youtubeApiKey) return { ok: false, msg: 'Configure a chave do YouTube primeiro' };
+  if (!manual && LEARN.lastDay === today()) return { ok: true, msg: 'Já rodou hoje' };
+  LEARN.running = true; const max = Math.max(1, Math.min(100, +CFG.learnMax || 90)); let tried = 0, ok = 0, stop = '';
+  const list = learnQueue(); log(`Aprender: ${list.length} músicas sem vídeo e sem versão guardada; buscando até ${max}.`);
+  for (const code of list) {
+    if (tried >= max) break;
+    const y = await ytForCode(code); tried++;
+    if (y.ids && y.ids.length) ok++;
+    else if (/quota|cota/i.test(y.error || '')) { stop = 'cota do dia acabou'; break; }
+    else if (/API key|chave|forbidden|HTTP 4/i.test(y.error || '')) { stop = y.error; break; }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  LEARN = { ...LEARN, running: false, lastDay: today(), lastRun: Date.now(), learned: ok, tried, left: Math.max(0, list.length - ok),
+    msg: `Aprendeu ${ok} de ${tried}${stop ? ' (' + stop + ')' : ''} · faltam ${Math.max(0, list.length - ok).toLocaleString('pt-BR')}` };
+  saveLearn(); log('Aprender: ' + LEARN.msg); return { ok: true, msg: LEARN.msg };
+}
+function learnStatus() { return { ...LEARN, cached: Object.values(YTC).filter(h => h.ids && h.ids.length).length, enabled: CFG.learn !== false, task: LEARN_TASK_ON }; }
+let LEARN_TASK_ON = null;
+function psRun(script) {
+  return new Promise(res => {
+    if (process.platform !== 'win32') return res({ ok: false, out: 'Só no Windows' });
+    const ch = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true });
+    let out = ''; ch.stdout.on('data', d => out += d); ch.stderr.on('data', d => out += d);
+    ch.on('error', e => res({ ok: false, out: e.message })); ch.on('exit', code => res({ ok: code === 0, out: out.trim() }));
+  });
+}
+async function checkLearnTask() { const r = await psRun(`if (Get-ScheduledTask -TaskName '${LEARN_TASK}' -ErrorAction SilentlyContinue) { 'sim' } else { 'nao' }`); LEARN_TASK_ON = r.ok ? r.out === 'sim' : null; return LEARN_TASK_ON; }
+async function setLearnTask(on) {
+  if (!process.pkg) return { ok: false, msg: 'A tarefa agendada funciona só no Karaoke.exe do Windows' };
+  const q = v => "'" + String(v).replace(/'/g, "''") + "'";
+  let script;
+  if (on) {
+    const inner = `Start-Process -FilePath ${q(process.execPath)} -ArgumentList '--aprender' -WorkingDirectory ${q(BASE)} -WindowStyle Hidden`;
+    const arg = `-NoProfile -WindowStyle Hidden -Command "${inner}"`;
+    script = `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ${q(arg)}; $t = New-ScheduledTaskTrigger -Daily -At '03:30';`
+      + ` $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 2);`
+      + ` Register-ScheduledTask -TaskName '${LEARN_TASK}' -Description 'Karaokê: guarda as versões do YouTube das músicas sem vídeo, usando a cota que sobrou do dia.' -Action $a -Trigger $t -Settings $s -Force | Out-Null`;
+  } else script = `Unregister-ScheduledTask -TaskName '${LEARN_TASK}' -Confirm:$false -ErrorAction SilentlyContinue`;
+  const r = await psRun(script); await checkLearnTask(); log('Tarefa agendada', on ? 'criar' : 'remover', r.ok ? 'ok' : r.out);
+  return { ok: r.ok, msg: r.ok ? (on ? 'Tarefa agendada criada: todo dia às 03:30' : 'Tarefa agendada removida') : 'Não consegui: ' + r.out.slice(0, 200) };
+}
+/* Catálogo complementar (RAF): baixado do GitHub de tempos em tempos, só substitui se mudou */
+function getBuf(url) {
+  return new Promise((res, rej) => {
+    https.get(url, { headers: { 'User-Agent': 'Karaoke-Local/' + VERSION } }, r => {
+      if (r.statusCode !== 200) { r.resume(); return rej(new Error('HTTP ' + r.statusCode)); }
+      const ch = []; r.on('data', d => ch.push(d)); r.on('end', () => res(Buffer.concat(ch))); r.on('error', rej);
+    }).on('error', rej).setTimeout(20000, function () { this.destroy(new Error('tempo esgotado')); });
+  });
+}
+async function syncExtraCatalog() {
+  if (CFG.extraCatalog === false || !/^[\w.-]+\/[\w.-]+$/.test(CFG.updateRepo || '')) return;
+  let changed = false;
+  for (const name of EXTRA_NAMES) {
+    try {
+      const buf = await getBuf(`https://raw.githubusercontent.com/${CFG.updateRepo}/main/catalogo/${name}`);
+      if (buf.length < 30 || !/^\[\d{3,5}\]/m.test(buf.toString('utf8'))) continue;
+      const dst = path.join(EXTRA_DIR, name); let old = null; try { old = fs.readFileSync(dst); } catch {}
+      if (old && old.equals(buf)) continue;
+      fs.mkdirSync(EXTRA_DIR, { recursive: true }); fs.writeFileSync(dst, buf); changed = true;
+      log(`Catálogo complementar atualizado: ${name} (${buf.length} bytes)`);
+    } catch (e) { log('Catálogo complementar:', name, e.message); }
+  }
+  if (changed && loadCatalog(true)) { broadcastState(); toastAll('Catálogo atualizado com músicas novas', 'ok'); }
 }
 function command(cmd, arg) {
   switch (cmd) {
@@ -451,7 +569,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/fav') return json(res, { ok: true, items: favList(u.searchParams.get('name')) });
       if (p === '/api/yt') return json(res, await ytSearch(String(u.searchParams.get('q') || '').slice(0, 120)));
       if ((p === '/api/config' || p === '/api/browse') && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
-      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
+      if (p === '/api/config') return json(res, { ...CFG, authSalt: undefined, youtubeApiKey: CFG.youtubeApiKey ? '••••' + CFG.youtubeApiKey.slice(-4) : '', catalogFound: catSource, catalogSize: CAT.size, catalogFiles: CAT_FILES, counts: counts(), learn: learnStatus(), bad: badCounts(), dirs: DIRSTAT, base: BASE, version: VERSION, update: UPD });
       if (p === '/api/browse') return json(res, await browse(u.searchParams.get('path') || '', u.searchParams.get('mode') || 'dir'));
       if (p.startsWith('/video/')) return serveVideo(req, res, p.slice(7, 12));
       if (p === '/api/events') {
@@ -471,7 +589,7 @@ const server = http.createServer(async (req, res) => {
         if (!a.ok) return json(res, { ok: false, msg: a.msg || 'Senha incorreta' }, 403);
         log('Desligado pelo celular (' + req.socket.remoteAddress + ')'); json(res, { ok: true }); setTimeout(quitAll, 300); return;
       }
-      if (['/api/config', '/api/rescan', '/api/update', '/api/quit'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
+      if (['/api/config', '/api/rescan', '/api/update', '/api/quit', '/api/learn', '/api/naogostei-reset'].includes(p) && !isLocal(req)) return json(res, { ok: false, msg: 'Só no computador do karaokê' }, 403);
       if (p === '/api/auth') return json(res, await auth(req, b));
       if ((p === '/api/cmd' || p === '/api/ended') && !canControl(req, b)) return json(res, { ok: false, auth: true, msg: 'Comandos protegidos por senha' }, 403);
       if (p === '/api/reserve') return json(res, await reserveLocal(b.code, b.by, b.cid));
@@ -484,7 +602,15 @@ const server = http.createServer(async (req, res) => {
         S.queue.splice(i, 1); broadcastState(); return json(res, { ok: true, msg: `Removida: ${label(q)}` });
       }
       if (p === '/api/reserve-yt') return json(res, await reserveYt(b));
+      if (p === '/api/cmd' && b.cmd === 'dislike') return json(res, await dislike());
       if (p === '/api/cmd') return json(res, { ok: command(b.cmd, b.arg) });
+      if (p === '/api/learn') {
+        if (b.task != null) return json(res, { ...(await setLearnTask(!!b.task)), learn: learnStatus() });
+        if (b.run) { const r = learn(true); if (b.wait) return json(res, { ...(await r), learn: learnStatus() }); return json(res, { ok: true, msg: 'Aprendendo… acompanhe aqui', learn: { ...learnStatus(), running: true } }); }
+        if (b.scheduled) { learn(false); return json(res, { ok: true }); }
+        return json(res, { ok: true, learn: learnStatus() });
+      }
+      if (p === '/api/naogostei-reset') { BAD = { yt: {}, local: {} }; saveBad(); return json(res, { ok: true, bad: badCounts() }); }
       if (p === '/api/ended') {
         if (S.current && S.current.id === b.id) {
           const c = S.current;
@@ -516,6 +642,10 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.pin === 'string') CFG.pin = b.pin.trim().slice(0, 20);
         if (typeof b.fairQueue === 'boolean') CFG.fairQueue = b.fairQueue;
         if (typeof b.ytFallback === 'boolean') CFG.ytFallback = b.ytFallback;
+        if (typeof b.learn === 'boolean') CFG.learn = b.learn;
+        if (['auto', '16:9', '4:3', '21:9'].includes(b.screenFormat)) CFG.screenFormat = b.screenFormat;
+        if (['contain', 'stretchOld', 'zoomOld', 'fill'].includes(b.videoFit)) CFG.videoFit = b.videoFit;
+        if (typeof b.extraCatalog === 'boolean') { CFG.extraCatalog = b.extraCatalog; if (b.extraCatalog) setTimeout(syncExtraCatalog, 500); }
         if (b.gapSeconds != null) CFG.gapSeconds = Math.max(0, Math.min(300, Math.round(+b.gapSeconds || 0)));
         if (b.volume != null) CFG.volume = Math.max(0, Math.min(100, +b.volume || 0));
         saveCfg(); await scanVideos(); loadCatalog(true); broadcastState();
@@ -669,7 +799,16 @@ server.on('error', e => {
     log(`A porta ${CFG.port} já está em uso — o karaokê provavelmente já está aberto. Abrindo a tela…`); openBrowser(); setTimeout(() => process.exit(0), 1500);
   } else { log('Erro no servidor:', e.message); }
 });
-server.listen(CFG.port, '0.0.0.0');
+if (LEARN_MODE) runLearnCli(); else server.listen(CFG.port, '0.0.0.0');
+async function runLearnCli() {
+  log('Tarefa agendada: aprender YouTube');
+  // se o karaokê estiver aberto, pede para ele mesmo fazer (assim não disputam os arquivos)
+  const viaServer = await new Promise(res => { const rq = http.request({ host: '127.0.0.1', port: CFG.port, path: '/api/learn', method: 'POST', headers: { 'Content-Type': 'application/json' } },
+    r => { r.resume(); res(r.statusCode === 200); }); rq.on('error', () => res(false)); rq.setTimeout(5000, () => { rq.destroy(); res(false); }); rq.end('{"scheduled":true}'); });
+  if (viaServer) { log('O karaokê está aberto; ele mesmo vai aprender.'); return setTimeout(() => process.exit(0), 300); }
+  await syncExtraCatalog(); await scanVideos(); loadCatalog(true);
+  await learn(false); setTimeout(() => process.exit(0), 500);
+}
 server.on('listening', async () => {
   console.log('\n  ==============================================');
   console.log(`   ${CFG.title} ${VERSION} — servidor ligado`);
@@ -685,5 +824,8 @@ server.on('listening', async () => {
   setInterval(tryApplyUpdate, 60000);
   setInterval(() => { if (loadCatalog(false)) broadcastState(); }, 30000);
   setInterval(() => scanVideos(), 300000);
+  setTimeout(syncExtraCatalog, 20000); setInterval(syncExtraCatalog, 12 * 3600000);
+  checkLearnTask();
+  setInterval(() => { const d = new Date(); if (CFG.learn !== false && d.getHours() === 3 && d.getMinutes() >= 30 && LEARN.lastDay !== today()) learn(false); }, 60000);
   setInterval(() => { for (const c of clients) try { c.res.write(': ping\n\n'); } catch {} }, 20000);
 });
